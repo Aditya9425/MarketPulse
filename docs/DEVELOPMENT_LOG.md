@@ -8,3 +8,9 @@
 - **Summary:** Initialized Git repository on `main`, created root `package.json` with npm workspaces (`client`, `server`, `demo-website`), configured ESLint 9 flat config (`eslint.config.js`) and Prettier (`.prettierrc`, `.prettierignore`), created `.gitignore` and `.env.example`, and initialized `README.md`, `docs/INTERVIEW_PREPARATION.md`, and `docs/DEVELOPMENT_LOG.md`.
 - **Authoritative References:** `AGENTS.md`, `MarketPulse_PRD_v1.1.pdf` (Sections 7, 14), `MarketPulse_Technical_Design_Document (1).pdf` (Sections 4, 24, 26, 27).
 - **Notes:** Phase 0 PDF documents noted several `Proposed` / `Requires final approval` items in the Decision Register; none block Phase 1 foundation tasks, and they are flagged for sign-off before Phase 2+ feature work.
+
+### [2026-12-03] Task P1-02: Backend (`server/`) Foundation & Health Check
+
+- **Status:** Completed
+- **Summary:** Created `@marketpulse/server` workspace with Express 5, Mongoose 8, Zod env validation (`env.js`), Pino structured logging with redaction (`logger.js`, `requestLogger.js`), CORS allowlist (`cors.js`), Helmet, rate limiter, standardized `ApiResponse`/`ApiError`/`asyncHandler`, centralized `notFound`/`errorHandler` middleware, `GET /api/v1/health` with live DB ping verification, and 16 passing Vitest + Supertest tests.
+- **Authoritative References:** `AGENTS.md`, `MarketPulse_Technical_Design_Document (1).pdf` (Sections 4, 6, 9, 18, 19, 21, 24), `MarketPulse Phase 0 Final Engineering Sign-off.pdf` (Section 11).

@@ -100,3 +100,90 @@ At the root level, `package.json` acts as the orchestrator for workspace scripts
 ### 15. Lessons Learned
 
 - Establishing linting, formatting, `.gitignore`, and `.env.example` before writing any application code prevents technical debt and secret-exposure risks from day one.
+
+---
+
+## Task P1-02: Backend (`server/`) Foundation & Health Check
+
+**Completion Date:** 2026-12-03
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P1-02` — Scaffold `server/` Express modular monolith foundation, Zod environment validation, Mongoose connection/health verification, Pino logging, error/not-found middleware, `GET /api/v1/health`, and Vitest + Supertest integration tests.
+- **Date:** 2026-12-03
+
+### 2. Problem Being Solved
+
+Before implementing domain modules (Auth, Companies, Leads, Tracking), the backend needs a secure, testable, standardized Express + Mongoose foundation with strict environment validation, structured logging, consistent API response/error envelopes, and a real database-verifying health check.
+
+### 3. Why the Implementation Was Needed
+
+- Separating `app.js` (Express configuration) from `server.js` (DB connection + `http.Server.listen`) allows Supertest to test HTTP routes without binding a live production port or requiring production credentials.
+- Centralized error handling and `ApiResponse` / `ApiError` guarantee every endpoint adheres to the TDD response contract and never leaks stack traces in production.
+- Verifying MongoDB connectivity via `readyState === 1` and `db.admin().ping()` prevents false-positive health checks.
+
+### 4. Technical Concepts Involved
+
+- **App vs. Server Separation:** `createApp()` builds the Express middleware/routing pipeline; `server.js` handles `connectDatabase()`, port binding, and `SIGINT`/`SIGTERM` graceful shutdown.
+- **Zod Startup Validation (`env.js`):** Fails fast on invalid `PORT`, `NODE_ENV`, or `MONGODB_URI` while permitting `NODE_ENV=test` to run without production database credentials.
+- **Pino Structured Logging & Redaction:** Outputs JSON logs with `requestId` correlation (`X-Request-Id`) and redacts `authorization`, `cookie`, `password`, `token`, and `secret` fields.
+- **Live DB Health Probe:** `checkDatabaseHealth()` checks both Mongoose `readyState` and `connection.db.admin().ping()`.
+
+### 5. Technologies and Libraries Used
+
+- `express` (`^5.1.0`), `mongoose` (`^8.13.2`), `zod` (`^3.24.2`), `pino` (`^9.6.0`), `helmet` (`^8.1.0`), `cors` (`^2.8.5`), `cookie-parser` (`^1.4.7`), `express-rate-limit` (`^7.5.0`), `vitest` (`^3.1.1`), `supertest` (`^7.1.0`).
+
+### 6. Architecture and Data Flow
+
+`HTTP Request -> Helmet -> CORS Allowlist -> JSON Body Parser (100kb limit) -> Cookie Parser -> Request Logger (requestId) -> Rate Limiter (/api/v1) -> Health Route -> Health Controller -> Health Service -> checkDatabaseHealth() -> ApiResponse / Error Envelope`
+
+### 7. Implementation Explanation
+
+- `server/src/config/env.js`: Exports `validateEnv(rawEnv)` and `env`.
+- `server/src/config/logger.js`: Configures Pino with sensitive-field redaction and `silent` default in `test` mode.
+- `server/src/config/cors.js`: Restricts browser origins to `CLIENT_URL` and `DEMO_WEBSITE_URL` with `credentials: true`.
+- `server/src/config/database.js`: Exports `connectDatabase`, `disconnectDatabase`, and `checkDatabaseHealth`.
+- `server/src/middleware/`: Implements `requestLogger.js`, `rateLimiter.js`, `notFound.js`, and `errorHandler.js` (handling `ApiError`, `ZodError`, malformed JSON `SyntaxError`, and unexpected 500s).
+- `server/src/modules/health/`: Implements `GET /api/v1/health` returning `200` (`success: true`) when DB ping succeeds and `503` (`SERVICE_UNAVAILABLE`) when DB is disconnected.
+
+### 8. Important Code and Design Decisions
+
+- **Dependency-Injectable `checkDatabaseHealth(connection)`:** Accepts an optional connection object (defaulting to `mongoose.connection`) so unit/integration tests can verify `readyState` and `admin().ping()` failure modes cleanly without mutating non-configurable Mongoose getters.
+- **503 Standard Error Envelope on Unhealthy DB:** Uses the TDD error envelope (`success: false`, `error: { code: "SERVICE_UNAVAILABLE", ... }`, `requestId`) rather than returning `200` when the database is unreachable.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Checking `readyState` alone vs. `admin().ping()`:** `readyState` can remain `1` briefly during network partitions; `admin().ping()` adds a lightweight round-trip but accurately reflects live database health.
+
+### 10. Testing and Debugging Process
+
+- Executed `npm test --workspace=server` (16/16 tests passed): verified `GET /api/v1/health` (200 & 503), `checkDatabaseHealth` (disconnected, connected+ping, ping failure), `connectDatabase` missing URI/connection failure, 404 not-found, 400 malformed JSON, `ApiError`/`ZodError`/500 redaction, and Zod env validation.
+
+### 11. Possible Technical Interview Questions
+
+1. Why separate `app.js` from `server.js` in Express?
+2. Why is `mongoose.connection.readyState === 1` alone insufficient for a health check?
+3. How does `errorHandler` prevent sensitive data leaks in production?
+4. How does `asyncHandler` work in Express?
+5. Why validate environment variables at startup with Zod?
+
+### 12. Detailed Answers
+
+1. Separating `app.js` from `server.js` lets integration tests import the Express app with Supertest without opening a listening socket or connecting to a live database.
+2. `readyState` is an in-memory state flag that may lag behind actual network/Atlas availability; executing `admin().ping()` verifies real round-trip connectivity.
+3. In `production`, `errorHandler` omits `err.stack` from logs/responses and returns a generic `"An unexpected internal error occurred"` message for non-operational 500 errors.
+4. `asyncHandler` wraps async route handlers in `Promise.resolve(fn(req, res, next)).catch(next)` so rejected promises are forwarded to `errorHandler` instead of causing unhandled rejections.
+5. Startup Zod validation fails fast with clear configuration errors before the server accepts traffic, preventing runtime crashes from missing `MONGODB_URI` or invalid ports.
+
+### 13. Follow-up Questions
+
+- How would you separate liveness (`/health/live`) and readiness (`/health/ready`) probes if deployed to Kubernetes or Render?
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Mutating `mongoose.connection.readyState` in tests—it is a non-configurable getter in Mongoose 8; dependency injection on `checkDatabaseHealth` avoids brittle mocks.
+- **Mistake:** Calling `app.use(notFound)` before routes—`notFound` and `errorHandler` must be registered _after_ all routes, with `errorHandler` last (4 arguments).
+
+### 15. Lessons Learned
+
+- Designing health checks, error envelopes, and env validation upfront keeps every future module consistent and testable.
