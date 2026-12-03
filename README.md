@@ -1,0 +1,109 @@
+# MarketPulse
+
+**Tagline:** Build. Analyze. Prioritize. Convert.  
+**Product Vision:** Transform customer engagement data into actionable sales intelligence.
+
+MarketPulse is a B2B sales and marketing intelligence platform built around a jewellery ERP business scenario. V1 tracks visitor engagement on one designated jewellery ERP demonstration website and converts those interactions into deterministic buying-intent scores, CRM workflows, campaign targeting, analytics, and real-time notifications.
+
+---
+
+## Problem Statement
+
+Businesses selling ERP software to jewellery manufacturers, wholesalers, and retailers face fragmented prospect data, no systematic buying-intent measurement, disconnected sales and marketing workflows, and poor follow-up visibility. MarketPulse centralizes company, contact, lead, activity, campaign, task, and notification workflows into one platform.
+
+## Product Objectives
+
+1. Identify which target companies to pursue.
+2. Measure buying intent from website engagement on the designated jewellery ERP demo website.
+3. Prioritize high-intent opportunities for sales teams.
+
+## V1 Functional Modules (Frozen Scope)
+
+1. Authentication and User Management (RBAC: Admin, Sales Manager, Sales Representative, Marketing Manager)
+2. Company and Account Management
+3. Contact and Lead Management
+4. Website Activity and Visitor Tracking (single jewellery ERP demo website)
+5. Buying Intent Scoring Engine (deterministic backend rules, 0–100 scale)
+6. Marketing Campaign Management
+7. Analytics Dashboard (real MongoDB aggregation data)
+8. Task Management and Real-Time Notifications (Socket.IO + persistent MongoDB records)
+
+## Technology Stack
+
+- **Frontend (`client/` & `demo-website/`):** React, Vite, JavaScript ES Modules, React Router, Axios, React Context API, Recharts, Lucide React, CSS3 (CSS custom properties for light/dark themes)
+- **Backend (`server/`):** Node.js, Express.js, JavaScript ES Modules, Mongoose, MongoDB Atlas, Socket.IO, Zod, bcrypt, JWT (HTTP-only cookies), Helmet, CORS, express-rate-limit, cookie-parser, Pino
+- **Testing & Quality:** Vitest, Supertest, React Testing Library, Playwright, ESLint, Prettier
+- **Repository:** Monorepo with npm workspaces, Git, GitHub
+
+## Architecture Overview
+
+MarketPulse follows a **Modular Monolith** architecture with five major components:
+
+- `client/` — MarketPulse React + Vite dashboard
+- `demo-website/` — Jewellery ERP demonstration website (separate Vite + React app)
+- `server/` — Express.js modular monolith backend (`Routes -> Middleware -> Controllers -> Services -> Models`)
+- **MongoDB Atlas** — Persistent data store via Mongoose ODM
+- **Socket.IO** — Authenticated real-time notification layer
+
+## Database Overview
+
+Primary collections (to be implemented in subsequent tasks): `Users`, `Companies`, `Contacts`, `Leads`, `Activities`, `Campaigns`, `CampaignAccounts`, `Tasks`, `Notifications`, `RefreshTokens`, and `AuditLogs`.
+
+## Project Structure
+
+```text
+MarketPulse/
+├── client/                  # MarketPulse React dashboard (pending P1-03)
+├── server/                  # Express modular monolith backend (pending P1-02)
+├── demo-website/            # Jewellery ERP demo website (pending P1-04)
+├── docs/                    # Project & engineering documentation
+│   ├── INTERVIEW_PREPARATION.md
+│   └── DEVELOPMENT_LOG.md
+├── .env.example             # Environment variable template
+├── .gitignore               # Git ignore rules
+├── .prettierrc              # Prettier formatting config
+├── .prettierignore          # Prettier ignore rules
+├── eslint.config.js         # ESLint flat configuration
+├── package.json             # Root npm workspaces & scripts
+└── README.md                # Project entry point
+```
+
+## Setup and Installation
+
+```bash
+# Install dependencies from the repository root
+npm install
+
+# Copy environment template and configure values
+cp .env.example .env
+```
+
+## Environment Variables
+
+See `.env.example` for all required backend and public frontend (`VITE_*`) configuration keys. Never commit `.env` or secret values.
+
+## Testing and Quality Checks
+
+```bash
+npm run lint
+npm run format:check
+```
+
+## API & Database Documentation
+
+- API contracts and database schemas will be maintained in `docs/API_DOCUMENTATION.md` and `docs/DATABASE_DESIGN.md` as modules are implemented.
+
+## Deployment Information
+
+- Planned hosting: Vercel (frontend & demo website), Render (Express backend), MongoDB Atlas (database).
+
+## Development Roadmap & Progress
+
+- **Phase 0:** Planning, Architecture, Documentation & Engineering Sign-off — **Completed**
+- **Phase 1:** Foundation & Infrastructure Setup — **In Progress** (`P1-01` Root Monorepo & Tooling completed)
+- **Phases 2–10:** Auth/RBAC, Companies, Contacts/Leads, Demo Website/Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
+
+## Known Limitations
+
+- Application workspaces (`server/`, `client/`, `demo-website/`) are not yet scaffolded as of Task `P1-01`.
+- Several Phase 0 supplementary engineering decisions (e.g., invitation-based registration vs. public `/register`, lead transition rules, repeated-visit window, RBAC operation matrix) remain marked `Proposed` or `Requires final approval` in the Phase 0 Sign-off document.
