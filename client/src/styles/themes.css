@@ -1,0 +1,23 @@
+:root {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f5f6f8;
+  --text-primary: #17191f;
+  --text-secondary: #6b7280;
+  --border-color: #e5e7eb;
+  --accent-color: #4f46e5;
+  --accent-contrast: #ffffff;
+  --focus-ring: rgba(79, 70, 229, 0.35);
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --bg-primary: #111318;
+  --bg-secondary: #191c23;
+  --text-primary: #f5f5f5;
+  --text-secondary: #a1a1aa;
+  --border-color: #292d36;
+  --accent-color: #818cf8;
+  --accent-contrast: #111318;
+  --focus-ring: rgba(129, 140, 248, 0.45);
+  color-scheme: dark;
+}

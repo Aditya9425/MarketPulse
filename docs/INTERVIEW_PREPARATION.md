@@ -187,3 +187,84 @@ Before implementing domain modules (Auth, Companies, Leads, Tracking), the backe
 ### 15. Lessons Learned
 
 - Designing health checks, error envelopes, and env validation upfront keeps every future module consistent and testable.
+
+---
+
+## Task P1-03: Frontend (`client/`) Foundation & Theme System
+
+**Completion Date:** 2026-12-04
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P1-03` — Scaffold `client/` React + Vite ESM dashboard workspace, CSS variable design tokens, light/dark theme system with `ThemeProvider` persistence, centralized Axios client with error normalization, accessible loading/error state components, and Vitest + React Testing Library tests.
+- **Date:** 2026-12-04
+
+### 2. Problem Being Solved
+
+The MarketPulse dashboard needs a clean, accessible, theme-capable frontend foundation and centralized API client before implementing authentication, routing, and CRM/analytics modules.
+
+### 3. Why the Implementation Was Needed
+
+- Defining CSS custom properties (`tokens.css` & `themes.css`) upfront prevents hardcoded colors and ensures consistent light/dark theme switching.
+- Centralizing Axios (`withCredentials: true`, `VITE_API_URL`, response error normalization) avoids duplicating HTTP/cookie configuration across future feature modules.
+
+### 4. Technical Concepts Involved
+
+- **CSS Custom Properties & `[data-theme="dark"]`:** Runtime theme switching without CSS-in-JS or external UI frameworks.
+- **React Context (`ThemeContext`) & Persistence:** Syncs theme state to `document.documentElement` (`data-theme`) and `localStorage` (`marketpulse-theme`).
+- **Axios Response Interceptor:** Normalizes backend error envelopes, network errors, and timeouts into a consistent `{ status, code, message, details, requestId }` shape.
+
+### 5. Technologies and Libraries Used
+
+- `react` (`^19.1.0`), `react-dom` (`^19.1.0`), `axios` (`^1.8.4`), `lucide-react` (`^0.487.0`), `vite` (`^6.3.2`), `@vitejs/plugin-react` (`^4.4.1`), `vitest` (`^3.1.1`), `@testing-library/react` (`^16.3.0`), `@testing-library/jest-dom` (`^6.6.3`), `@testing-library/user-event` (`^14.6.1`), `jsdom` (`^26.1.0`).
+
+### 6. Architecture and Data Flow
+
+`main.jsx` (loads CSS tokens/themes/globals) -> `App.jsx` -> `ThemeProvider` (reads `localStorage` / `prefers-color-scheme`, sets `data-theme`) -> UI components (`ThemeToggle`, `LoadingState`, `ErrorState`). API calls flow through `services/api.js` (`withCredentials: true`) with normalized error rejection.
+
+### 7. Implementation Explanation
+
+- Created `client/src/styles/tokens.css`, `themes.css` (exact TDD light/dark hex values), `globals.css` (responsive shell, `:focus-visible`, button/card styles), and `utilities.css`.
+- Created `ThemeContext.js`, `ThemeProvider.jsx`, `useTheme.js`, and `ThemeToggle.jsx`.
+- Created `services/api.js` with `normalizeApiError` and response interceptor.
+- Created accessible `LoadingState.jsx` (`role="status"`) and `ErrorState.jsx` (`role="alert"` + optional retry button).
+
+### 8. Important Code and Design Decisions
+
+- **No Tailwind / External UI Kits:** Strictly followed TDD Section 5 using pure CSS3 + CSS custom properties.
+- **Node 26 `localStorage` Test Setup:** Added an in-memory `Storage` polyfill in `client/tests/setup.js` when Node 26's experimental `localStorage` lacks `--localstorage-file` in `jsdom`.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **CSS variables vs. CSS-in-JS:** CSS variables have zero runtime overhead, work natively with Vite bundling, and match the frozen stack.
+
+### 10. Testing and Debugging Process
+
+- Ran `npm test --workspace=client` (8/8 tests passed across `ThemeProvider.test.jsx` and `api.test.js`).
+- Ran `npm run build --workspace=client` (`vite build` succeeded, outputting `dist/`).
+- Ran `npm run lint` and `npm run format:check` (both exited `0`).
+
+### 11. Possible Technical Interview Questions
+
+1. Why use CSS custom properties (`[data-theme="dark"]`) instead of toggling stylesheets?
+2. Why set `withCredentials: true` on the centralized Axios instance?
+3. How do you test `localStorage`-backed React Context providers reliably in Vitest + jsdom?
+
+### 12. Detailed Answers
+
+1. CSS custom properties let the browser swap palette values instantaneously via a single `data-theme` attribute change on `<html>` without reloading stylesheets or re-rendering the React tree for styling.
+2. MarketPulse uses HTTP-only cookies for JWT access/refresh tokens; browsers only send and accept cross-origin cookies when `withCredentials: true` is enabled alongside matching server CORS `credentials: true`.
+3. Provide a deterministic `Storage` mock/cleanup in `setup.js` (`afterEach` clears storage and resets `data-theme`) so tests remain isolated and independent of Node's experimental `--localstorage-file` flag.
+
+### 13. Follow-up Questions
+
+- How will `api.js` interceptors handle `401` token refresh rotation in Phase 2 without triggering infinite refresh loops?
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Putting server secrets in `VITE_*` variables—only public URLs (`VITE_API_URL`, `VITE_SOCKET_URL`) belong in Vite client env vars.
+- **Mistake:** Failing to wrap `localStorage` calls in `try/catch`—private browsing or restricted iframes can throw `SecurityError`.
+
+### 15. Lessons Learned
+
+- Verifying production builds (`vite build`) alongside unit tests catches bundling/import issues early.

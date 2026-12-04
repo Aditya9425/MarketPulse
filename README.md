@@ -53,7 +53,17 @@ Primary collections (to be implemented in subsequent tasks): `Users`, `Companies
 
 ```text
 MarketPulse/
-├── client/                  # MarketPulse React dashboard (pending P1-03)
+├── client/                  # MarketPulse React dashboard (scaffolded in P1-03)
+│   ├── public/              # favicon.svg
+│   ├── src/
+│   │   ├── app/             # App.jsx, providers/ThemeProvider.jsx
+│   │   ├── components/      # common/ (LoadingState, ErrorState, ThemeToggle)
+│   │   ├── context/         # ThemeContext.js
+│   │   ├── hooks/           # useTheme.js
+│   │   ├── services/        # api.js (centralized Axios client + error normalization)
+│   │   ├── styles/          # tokens.css, themes.css, globals.css, utilities.css
+│   │   └── main.jsx         # Entry point
+│   └── tests/               # Vitest + React Testing Library tests
 ├── server/                  # Express modular monolith backend (scaffolded in P1-02)
 │   ├── src/
 │   │   ├── config/          # env.js (Zod), database.js, cors.js, logger.js (Pino)
@@ -96,6 +106,8 @@ See `.env.example` for all required backend and public frontend (`VITE_*`) confi
 npm run lint
 npm run format:check
 npm test --workspace=server
+npm test --workspace=client
+npm run build --workspace=client
 ```
 
 ## API & Database Documentation
@@ -109,11 +121,11 @@ npm test --workspace=server
 ## Development Roadmap & Progress
 
 - **Phase 0:** Planning, Architecture, Documentation & Engineering Sign-off — **Completed**
-- **Phase 1:** Foundation & Infrastructure Setup — **In Progress** (`P1-01` Root Monorepo & Tooling completed; `P1-02` Backend Foundation completed)
+- **Phase 1:** Foundation & Infrastructure Setup — **In Progress** (`P1-01`, `P1-02`, and `P1-03` completed)
 - **Phases 2–10:** Auth/RBAC, Companies, Contacts/Leads, Demo Website/Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
 
 ## Known Limitations
 
-- Frontend (`client/`) and demo website (`demo-website/`) workspaces are not yet scaffolded as of Task `P1-02`.
+- Demo website (`demo-website/`) workspace is not yet scaffolded as of Task `P1-03`.
 - Backend feature modules (`auth`, `users`, `companies`, `contacts`, `leads`, etc.) are not yet implemented; only `GET /api/v1/health` is active.
 - Several Phase 0 supplementary engineering decisions (e.g., invitation-based registration vs. public `/register`, lead transition rules, repeated-visit window, RBAC operation matrix) remain marked `Proposed` or `Requires final approval` in the Phase 0 Sign-off document.

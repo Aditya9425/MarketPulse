@@ -14,3 +14,9 @@
 - **Status:** Completed
 - **Summary:** Created `@marketpulse/server` workspace with Express 5, Mongoose 8, Zod env validation (`env.js`), Pino structured logging with redaction (`logger.js`, `requestLogger.js`), CORS allowlist (`cors.js`), Helmet, rate limiter, standardized `ApiResponse`/`ApiError`/`asyncHandler`, centralized `notFound`/`errorHandler` middleware, `GET /api/v1/health` with live DB ping verification, and 16 passing Vitest + Supertest tests.
 - **Authoritative References:** `AGENTS.md`, `MarketPulse_Technical_Design_Document (1).pdf` (Sections 4, 6, 9, 18, 19, 21, 24), `MarketPulse Phase 0 Final Engineering Sign-off.pdf` (Section 11).
+
+### [2026-12-04] Task P1-03: Frontend (`client/`) Foundation & Theme System
+
+- **Status:** Completed
+- **Summary:** Created `@marketpulse/client` React + Vite ESM workspace with CSS custom property design tokens (`tokens.css`, `themes.css`, `globals.css`, `utilities.css`), `ThemeProvider` + `ThemeToggle` with `localStorage` persistence, centralized Axios client (`api.js`) with `withCredentials: true` and error normalization, accessible `LoadingState`/`ErrorState` components, and 8 passing Vitest + React Testing Library tests. Verified Vite production build (`dist/`).
+- **Authoritative References:** `AGENTS.md`, `MarketPulse_PRD_v1.1.pdf` (Sections 7, 11), `MarketPulse_Technical_Design_Document (1).pdf` (Sections 3, 4, 5, 20, 24).
