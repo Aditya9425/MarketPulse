@@ -107,8 +107,8 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
 
 - **Current Phase:** Phase 1 Complete -> Ready for Phase 2 upon decision sign-off.
 - **Current / Latest Completed Task:** `P1-06` Live Database Connectivity Verification (completed 2026-12-04).
-- **Latest Git Commit:** `97b12e6` (`fix(server): load root .env file in non-test environments`) on `main`.
-- **Branch & Remote State:** `main` is **1 commit ahead** of `origin/main` (`4881646`). Working tree is clean (`.env` is ignored).
+- **Latest Git Commit:** `204b4c5` (`docs(context): create persistent project context and handover document`) on `main` (pushed to `origin/main` along with `97b12e6`).
+- **Branch & Remote State:** `main` is synced with `origin/main` (`4881646..204b4c5`). Working tree is clean (`.env` is ignored).
 - **Latest Verified Local Checks:**
   - `npm run test:server`: **16/16 passed** (`vitest v4.1.12`)
   - `npm run test:client`: **8/8 passed** (`vitest v4.1.12`, verified at `4881646`)
@@ -116,7 +116,7 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
   - `npm run build:client` & `npm run build:demo`: **Passed** (verified at `4881646`)
   - `npm run lint` & `npm run format:check`: **Passed** (verified at `97b12e6`)
   - `npm audit`: **0 vulnerabilities** (verified at `4881646`)
-- **CI Status:** Local CI sequence passed; **hosted GitHub Actions run has NOT been verified** (private repo returned HTTP 404 to unauthenticated API check, `gh` CLI not installed).
+- **CI Status:** Local CI sequence passed; **hosted GitHub Actions run could not be verified from this environment** (private repo returned HTTP `404` to unauthenticated GitHub API; `gh` CLI not installed — check `https://github.com/Aditya9425/MarketPulse/actions` directly).
 - **Database Connectivity Status:** **Verified live** under `/usr/local/bin/node` (`v24.23.0`) on `PORT=5001` against `marketpulse-cluster.ndaxzc3.mongodb.net`, database `marketpulse` (`GET /api/v1/health` returned HTTP `200`, `database: "connected"`).
 - **Active Background Process Note:** Frontend Vite dev server (`@marketpulse/client`, port `5173`) was started as a daemon during the previous chat session.
 
@@ -160,34 +160,33 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
 
 ## I. Testing and Quality Assurance Summary
 
-| Check          | Command                                      | Last Verified Result  | Scope / Notes                                                                |
-| :------------- | :------------------------------------------- | :-------------------- | :--------------------------------------------------------------------------- |
-| Backend Tests  | `npm run test:server`                        | **16/16 passed**      | `health.test.js` (mocked DB ping & unit checks; no live Atlas in unit tests) |
-| Frontend Tests | `npm run test:client`                        | **8/8 passed**        | `ThemeProvider.test.jsx` (4), `api.test.js` (4)                              |
-| E2E Tests      | `npm run test:e2e`                           | **3/3 passed**        | Chromium (`dashboard.spec.js`, `demo-website.spec.js`)                       |
-| Builds         | `npm run build:client`, `npm run build:demo` | **Passed**            | Vite production bundles (`dist/`)                                            |
-| Lint & Format  | `npm run lint`, `npm run format:check`       | **Passed**            | ESLint 9 + Prettier                                                          |
-| Security Audit | `npm audit`                                  | **0 vulnerabilities** | 371 packages audited                                                         |
-| Hosted CI      | `.github/workflows/ci.yml`                   | **Not Verified**      | Pushed to `4881646`; private repo prevents unauthenticated API check         |
+| Check          | Command                                      | Last Verified Result          | Scope / Notes                                                                   |
+| :------------- | :------------------------------------------- | :---------------------------- | :------------------------------------------------------------------------------ |
+| Backend Tests  | `npm run test:server`                        | **16/16 passed**              | `health.test.js` (mocked DB ping & unit checks; no live Atlas in unit tests)    |
+| Frontend Tests | `npm run test:client`                        | **8/8 passed**                | `ThemeProvider.test.jsx` (4), `api.test.js` (4)                                 |
+| E2E Tests      | `npm run test:e2e`                           | **3/3 passed**                | Chromium (`dashboard.spec.js`, `demo-website.spec.js`)                          |
+| Builds         | `npm run build:client`, `npm run build:demo` | **Passed**                    | Vite production bundles (`dist/`)                                               |
+| Lint & Format  | `npm run lint`, `npm run format:check`       | **Passed**                    | ESLint 9 + Prettier                                                             |
+| Security Audit | `npm audit`                                  | **0 vulnerabilities**         | 371 packages audited                                                            |
+| Hosted CI      | `.github/workflows/ci.yml`                   | **Unverified from agent env** | Pushed to `origin/main`; private repo returns HTTP `404` to unauthenticated API |
 
 ---
 
 ## J. Known Issues and Technical Debt
 
-| Issue                                                  | Severity | Impact                                       | Phase / Task | Proposed Resolution                                                  | Status       |
-| :----------------------------------------------------- | :------- | :------------------------------------------- | :----------- | :------------------------------------------------------------------- | :----------- |
-| Hosted GitHub Actions run unverified                   | Medium   | Cannot confirm remote Ubuntu runner pass yet | `P1-05`      | Push `97b12e6` and check `github.com/Aditya9425/MarketPulse/actions` | **Open**     |
-| `main` ahead of `origin/main` by 1 commit (`97b12e6`)  | Low      | Remote lacks `.env` loader fix               | `P1-06`      | `git push origin main`                                               | **Open**     |
-| Transient Atlas `SSL alert number 80` on first connect | Low      | Occasional initial Atlas M0 handshake reset  | `P1-06`      | Retry / ensure Node 24 LTS; monitor during Phase 2                   | **Observed** |
-| Playwright only runs Chromium                          | Low      | Firefox/WebKit not yet in CI                 | `P1-05`      | Expand `playwright.config.js` before release (Phase 10)              | **Deferred** |
-| Phase 0 Section 17 `Proposed` decisions unapproved     | High     | Blocks Phase 2 implementation                | Phase 0 / 2  | User sign-off on `SEC-01`..`SEC-03`, `RBAC-02`                       | **Blocked**  |
+| Issue                                                  | Severity | Impact                                                  | Phase / Task | Proposed Resolution                                                                          | Status       |
+| :----------------------------------------------------- | :------- | :------------------------------------------------------ | :----------- | :------------------------------------------------------------------------------------------- | :----------- |
+| Hosted GitHub Actions run unverified                   | Medium   | Cannot confirm remote Ubuntu runner pass from agent env | `P1-05`      | Check `https://github.com/Aditya9425/MarketPulse/actions` in browser (or configure `gh` CLI) | **Open**     |
+| Transient Atlas `SSL alert number 80` on first connect | Low      | Occasional initial Atlas M0 handshake reset             | `P1-06`      | Retry / ensure Node 24 LTS; monitor during Phase 2                                           | **Observed** |
+| Playwright only runs Chromium                          | Low      | Firefox/WebKit not yet in CI                            | `P1-05`      | Expand `playwright.config.js` before release (Phase 10)                                      | **Deferred** |
+| Phase 0 Section 17 `Proposed` decisions unapproved     | High     | Blocks Phase 2 implementation                           | Phase 0 / 2  | User sign-off on `SEC-01`..`SEC-03`, `RBAC-02`                                               | **Blocked**  |
 
 ---
 
 ## K. Next Actions (Execution Order)
 
-1. **Pre-Phase 2 Housekeeping (Immediate):**
-   - Push `97b12e6` (`git push origin main`) and confirm `.github/workflows/ci.yml` passes on GitHub.
+1. **Pre-Phase 2 Housekeeping (Remaining):**
+   - Confirm `.github/workflows/ci.yml` passes on GitHub (`https://github.com/Aditya9425/MarketPulse/actions`).
    - Obtain user approval on Phase 0 Section 17 auth/RBAC decisions (`SEC-01`, `SEC-02`, `SEC-03`, `RBAC-02`).
 2. **Task `P2-01`: Auth & RBAC Specification & Models** _(Dependencies: `P1-06` + `SEC-01..03`, `RBAC-02` approval)_
    - Expected files: `server/src/constants/roles.js`, `server/src/modules/users/user.model.js`, `server/src/modules/auth/refreshToken.model.js`, `auditLog.model.js`, `docs/DATABASE_DESIGN.md`.
