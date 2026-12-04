@@ -1,4 +1,11 @@
+import fs from "node:fs";
+import path from "node:path";
 import { z } from "zod";
+
+const rootEnvPath = path.resolve(import.meta.dirname, "../../../.env");
+if (process.env.NODE_ENV !== "test" && fs.existsSync(rootEnvPath)) {
+  process.loadEnvFile(rootEnvPath);
+}
 
 const envSchema = z
   .object({
