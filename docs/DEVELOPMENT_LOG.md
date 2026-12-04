@@ -26,3 +26,9 @@
 - **Status:** Completed
 - **Summary:** Created `@marketpulse/demo-website` React + Vite ESM workspace (port `5174`) with initial jewellery ERP demonstration shell and isolated `src/tracking/tracker.js` placeholder (`initTrackingPlaceholder`). Verified production build (`vite build`), root lint, formatting, and npm workspace tree.
 - **Authoritative References:** `AGENTS.md`, `MarketPulse_PRD_v1.1.pdf` (Sections 2.3, 4.1, 4.2), `MarketPulse_Technical_Design_Document (1).pdf` (Sections 2, 4, 24).
+
+### [2026-12-04] Task P1-04.1: Dependency Security Remediation
+
+- **Status:** Completed
+- **Summary:** Upgraded `zod` (`3.25.76` -> `4.6.7`) in `server/` and `vitest` (`3.2.7` -> `4.1.12`) in both `server/` and `client/` without `npm audit fix --force` or upgrading Vite/React. Updated `server/src/config/env.js` (`code: "custom"`). Verified `npm audit` reports 0 vulnerabilities, and all 16 server tests, 8 client tests, both Vite builds, ESLint, and Prettier pass.
+- **Authoritative References:** `AGENTS.md`, `MarketPulse_Technical_Design_Document (1).pdf` (Sections 18, 20), `MarketPulse Phase 0 Final Engineering Sign-off.pdf` (Section 14.4).

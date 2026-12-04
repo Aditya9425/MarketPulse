@@ -339,3 +339,78 @@ Establishing `demo-website/` as its own npm workspace (running on port `5174`, m
 ### 15. Lessons Learned
 
 - Aligning React and Vite versions across `client/` and `demo-website/` avoids duplicate packages in `package-lock.json`.
+
+---
+
+## Task P1-04.1: Dependency Security Remediation (`zod` & `vitest`)
+
+**Completion Date:** 2026-12-04
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P1-04.1` — Remediate the 4 `npm audit` vulnerabilities (`zod`, `vitest`, `tinypool`, `@vitest/mocker`) using the smallest safe compatible upgrades without `npm audit fix --force` or unnecessary Vite/React upgrades.
+- **Date:** 2026-12-04
+
+### 2. Problem Being Solved
+
+`npm audit` reported 4 vulnerabilities (2 critical in `vitest`/`tinypool`, 1 high in `zod`, 1 moderate in `@vitest/mocker`).
+
+### 3. Why the Implementation Was Needed
+
+Production validation (`zod`) had a high-severity memory exhaustion advisory (`GHSA-mrhx-c7xc-m3w5`), and the test runner (`vitest@3.2.7`) pulled in vulnerable `tinypool` and `@vitest/mocker` versions.
+
+### 4. Technical Concepts Involved
+
+- **SemVer-Major Migration Analysis:** Checking `peerDependencies` (`vitest@4.1.12` supports `vite@^6.0.0`, preserving `vite@6.4.6`) rather than jumping to `vitest@5.1.2`.
+- **Zod v4 Issue API:** Replacing `z.ZodIssueCode.custom` with `"custom"` in `superRefine` while preserving `ZodError` and `.issues` contract in `errorHandler.js`.
+
+### 5. Technologies and Libraries Used
+
+- `zod`: `3.25.76` -> `4.6.7` (`server/package.json`)
+- `vitest`: `3.2.7` -> `4.1.12` (`server/package.json`, `client/package.json`)
+
+### 6. Architecture and Data Flow
+
+No architectural or API envelope changes; `errorHandler.js` continues to format `ZodError` into `400 VALIDATION_ERROR`.
+
+### 7. Implementation Explanation
+
+- Updated `zod` to `^4.6.7` in `server/package.json` and `vitest` to `^4.1.12` in both `server/package.json` and `client/package.json`.
+- Updated `server/src/config/env.js` to use `code: "custom"` in `superRefine`.
+
+### 8. Important Code and Design Decisions
+
+- Chose `vitest@4.1.12` (minimum patched version compatible with `vite@6.4.6` and `Node >= 20`) instead of `vitest@5.x`, avoiding unnecessary Vite/Node major bumps.
+
+### 9. Alternative Approaches and Trade-offs
+
+- Using `npm audit fix --force` would have jumped `vitest` to `5.1.2`; manual version targeting kept `vite@6.4.6` and `react@19.3.1` intact.
+
+### 10. Testing and Debugging Process
+
+- `npm audit`: 0 vulnerabilities (down from 4).
+- `npm test --workspace=server`: 16/16 passed.
+- `npm test --workspace=client`: 8/8 passed.
+- `npm run build --workspace=client` & `demo-website`, `npm run lint`, `npm run format:check`: all passed.
+
+### 11. Possible Technical Interview Questions
+
+1. Why check `peerDependencies` before upgrading a dev tool like Vitest?
+2. How did you verify Zod v4 did not break the API error contract?
+
+### 12. Detailed Answers
+
+1. Checking `peerDependencies` ensures `vitest@4.1.12` remains compatible with `vite@6.4.6` and `Node >= 20`, avoiding cascading upgrades.
+2. Re-ran the `ZodError` integration test in `server/tests/integration/health.test.js` and all 4 `validateEnv` edge-case tests, confirming `400 VALIDATION_ERROR` and `details` output remained identical.
+
+### 13. Follow-up Questions
+
+- How should CI enforce ongoing dependency vulnerability checks? (e.g., `npm audit --audit-level=high` in GitHub Actions.)
+
+### 14. Edge Cases and Common Mistakes
+
+- Upgrading `vitest` in only one workspace causes duplicate/conflicting versions in `package-lock.json`.
+
+### 15. Lessons Learned
+
+- Inspecting `npm view <pkg> peerDependencies` and `dependencies` identifies the smallest safe patched release without `--force`.

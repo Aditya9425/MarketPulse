@@ -20,7 +20,7 @@ const envSchema = z
     const uri = data.MONGODB_URI;
     if (data.NODE_ENV !== "test" && !uri) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["MONGODB_URI"],
         message: "MONGODB_URI is required outside test environment"
       });
@@ -29,7 +29,7 @@ const envSchema = z
 
     if (uri && !/^mongodb(\+srv)?:\/\/.+/.test(uri)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: "custom",
         path: ["MONGODB_URI"],
         message: "MONGODB_URI must be a valid MongoDB connection string"
       });
