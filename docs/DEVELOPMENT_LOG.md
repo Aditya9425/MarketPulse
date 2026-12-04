@@ -32,3 +32,9 @@
 - **Status:** Completed
 - **Summary:** Upgraded `zod` (`3.25.76` -> `4.6.7`) in `server/` and `vitest` (`3.2.7` -> `4.1.12`) in both `server/` and `client/` without `npm audit fix --force` or upgrading Vite/React. Updated `server/src/config/env.js` (`code: "custom"`). Verified `npm audit` reports 0 vulnerabilities, and all 16 server tests, 8 client tests, both Vite builds, ESLint, and Prettier pass.
 - **Authoritative References:** `AGENTS.md`, `MarketPulse_Technical_Design_Document (1).pdf` (Sections 18, 20), `MarketPulse Phase 0 Final Engineering Sign-off.pdf` (Section 14.4).
+
+### [2026-12-04] Task P1-05: CI Pipeline & Playwright E2E Foundation
+
+- **Status:** Completed
+- **Summary:** Added root workspace scripts (`test:server`, `test:client`, `build:client`, `build:demo`, `test:e2e`), installed `@playwright/test` and Chromium, configured `playwright.config.js` (`5173` & `5174`), implemented 3 E2E smoke tests (`e2e/dashboard.spec.js`, `e2e/demo-website.spec.js`), and created `.github/workflows/ci.yml` with least-privilege permissions and failure artifact upload. Verified full local CI sequence, YAML syntax, and 0 `npm audit` vulnerabilities.
+- **Authoritative References:** `AGENTS.md`, `MarketPulse_Technical_Design_Document (1).pdf` (Sections 4, 20, 23, 24), `MarketPulse Phase 0 Final Engineering Sign-off.pdf` (Section 15).

@@ -414,3 +414,81 @@ No architectural or API envelope changes; `errorHandler.js` continues to format 
 ### 15. Lessons Learned
 
 - Inspecting `npm view <pkg> peerDependencies` and `dependencies` identifies the smallest safe patched release without `--force`.
+
+---
+
+## Task P1-05: CI Pipeline & Playwright E2E Foundation
+
+**Completion Date:** 2026-12-04
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P1-05` — Configure root workspace scripts, Playwright E2E test harness (Chromium, `client` + `demo-website`), and GitHub Actions CI workflow (`.github/workflows/ci.yml`).
+- **Date:** 2026-12-04
+
+### 2. Problem Being Solved
+
+Before starting Phase 2 feature development, the monorepo needs automated CI verification and browser-level E2E smoke tests so regressions in linting, formatting, security, unit/integration tests, builds, or UI rendering are caught automatically.
+
+### 3. Why the Implementation Was Needed
+
+Manual checks do not scale across three workspaces (`client`, `server`, `demo-website`). An automated CI pipeline with Playwright E2E verification enforces the TDD and Engineering Sign-off quality gates on every push and PR.
+
+### 4. Technical Concepts Involved
+
+- **Playwright `webServer` Orchestration:** Starts `client` (`localhost:5173`) and `demo-website` (`localhost:5174`) automatically for deterministic E2E smoke tests without requiring backend/MongoDB.
+- **Least-Privilege GitHub Actions (`permissions: contents: read`):** Minimizes token scope and runs tests under `NODE_ENV=test` with zero production credentials.
+- **Diagnostic Artifacts on Failure:** Uploads `playwright-report/` and `test-results/` (screenshots, traces) when E2E tests fail.
+
+### 5. Technologies and Libraries Used
+
+- `@playwright/test` (`devDependency` at root) + Chromium
+- GitHub Actions (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/upload-artifact@v4`)
+
+### 6. Architecture and Data Flow
+
+`Push/PR to main` -> `ci.yml` (`npm ci` -> `lint` -> `format:check` -> `npm audit` -> `test:server` -> `test:client` -> `build:client` -> `build:demo` -> `playwright install chromium` -> `test:e2e` -> artifact upload on failure).
+
+### 7. Implementation Explanation
+
+- Added `test:server`, `test:client`, `build:client`, `build:demo`, and `test:e2e` scripts to root `package.json`.
+- Created `playwright.config.js` with Chromium project, HTML/list reporters, trace/screenshot-on-failure, and `webServer` entries for `5173` and `5174`.
+- Created `e2e/dashboard.spec.js` (loads shell, toggles theme, verifies `localStorage` persistence across reload, asserts zero uncaught errors) and `e2e/demo-website.spec.js` (loads shell, verifies header/heading/footer, asserts zero uncaught errors).
+- Created `.github/workflows/ci.yml` and updated documentation.
+
+### 8. Important Code and Design Decisions
+
+- **Frontend-Only E2E Smoke Baseline:** Backend is intentionally excluded from `webServer` in Phase 1 because no auth/DB-backed UI exists yet; full-stack E2E tests will be added as Phase 2+ modules ship.
+- **Zero-Vulnerability `npm audit` Gate:** Runs `npm audit` (all severities) so any new high/critical/moderate advisory fails CI immediately.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Running Chromium only vs. all 3 browsers in P1-05:** Starting with Chromium keeps CI fast and deterministic; Firefox and WebKit can be added to `projects` in `playwright.config.js` as release verification expands.
+
+### 10. Testing and Debugging Process
+
+- Executed the full local CI sequence: `npm run lint`, `npm run format:check`, `npm audit`, `npm run test:server`, `npm run test:client`, `npm run build:client`, `npm run build:demo`, and `npm run test:e2e` (3/3 Playwright tests passed).
+
+### 11. Possible Technical Interview Questions
+
+1. Why use `reuseExistingServer: !process.env.CI` in `playwright.config.js`?
+2. Why set `permissions: contents: read` in `.github/workflows/ci.yml`?
+3. Why avoid `waitForTimeout` in Playwright tests?
+
+### 12. Detailed Answers
+
+1. Locally, developers may already have Vite dev servers running; in CI, `CI=true` forces Playwright to start clean servers and fail if ports are unexpectedly occupied.
+2. Least-privilege `GITHUB_TOKEN` permissions limit blast radius if a workflow step or third-party action is ever compromised.
+3. Arbitrary `waitForTimeout` sleeps make tests slow and flaky; Playwright's auto-retrying web-first assertions (`await expect(locator).toHaveAttribute(...)`) wait deterministically for the exact DOM state.
+
+### 13. Follow-up Questions
+
+- How will Playwright authenticate once Phase 2 introduces HTTP-only cookie login?
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Putting `playwright-report/` or `test-results/` in Git—both must stay in `.gitignore` and only be uploaded as CI artifacts.
+
+### 15. Lessons Learned
+
+- Running the exact CI commands locally and validating YAML syntax before pushing catches path, port, and permission issues early.

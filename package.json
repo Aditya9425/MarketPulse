@@ -17,10 +17,16 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "test:server": "npm test --workspace=server",
+    "test:client": "npm test --workspace=client",
+    "build:client": "npm run build --workspace=client",
+    "build:demo": "npm run build --workspace=demo-website",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@eslint/js": "^9.22.0",
+    "@playwright/test": "^1.65.2",
     "eslint": "^9.22.0",
     "globals": "^16.0.0",
     "prettier": "^3.5.3"

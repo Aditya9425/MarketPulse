@@ -53,6 +53,7 @@ Primary collections (to be implemented in subsequent tasks): `Users`, `Companies
 
 ```text
 MarketPulse/
+├── .github/workflows/       # GitHub Actions CI pipeline (ci.yml)
 ├── client/                  # MarketPulse React dashboard (scaffolded in P1-03)
 │   ├── public/              # favicon.svg
 │   ├── src/
@@ -84,12 +85,14 @@ MarketPulse/
 ├── docs/                    # Project & engineering documentation
 │   ├── INTERVIEW_PREPARATION.md
 │   └── DEVELOPMENT_LOG.md
+├── e2e/                     # Playwright E2E smoke tests (dashboard & demo-website)
 ├── .env.example             # Environment variable template
 ├── .gitignore               # Git ignore rules
 ├── .prettierrc              # Prettier formatting config
 ├── .prettierignore          # Prettier ignore rules
 ├── eslint.config.js         # ESLint flat configuration
 ├── package.json             # Root npm workspaces & scripts
+├── playwright.config.js     # Playwright E2E configuration (Chromium, ports 5173 & 5174)
 └── README.md                # Project entry point
 ```
 
@@ -110,13 +113,41 @@ See `.env.example` for all required backend and public frontend (`VITE_*`) confi
 ## Testing and Quality Checks
 
 ```bash
+# Code quality & formatting
 npm run lint
 npm run format:check
-npm test --workspace=server
-npm test --workspace=client
-npm run build --workspace=client
-npm run build --workspace=demo-website
+
+# Security audit
+npm audit
+
+# Unit & integration tests
+npm run test:server
+npm run test:client
+
+# Production builds
+npm run build:client
+npm run build:demo
+
+# Playwright E2E tests (requires Chromium: npx playwright install chromium)
+npm run test:e2e
 ```
+
+### Continuous Integration (GitHub Actions)
+
+`.github/workflows/ci.yml` runs on pushes and pull requests to `main` with least-privilege permissions (`contents: read`) and `NODE_ENV=test` (no production secrets or MongoDB credentials):
+
+1. `npm ci`
+2. `npm run lint` and `npm run format:check`
+3. `npm audit` (fails on any vulnerability)
+4. `npm run test:server` and `npm run test:client`
+5. `npm run build:client` and `npm run build:demo`
+6. `npx playwright install --with-deps chromium` and `npm run test:e2e`
+7. Uploads `playwright-report/` and `test-results/` artifacts on failure (`retention-days: 14`).
+
+### Investigating Failed E2E Runs
+
+1. Download the `playwright-report` artifact from the failed GitHub Actions run (or open `playwright-report/index.html` locally via `npx playwright show-report`).
+2. Inspect failure screenshots and traces (`npx playwright show-trace test-results/<test>/trace.zip`).
 
 ## API & Database Documentation
 
@@ -129,7 +160,7 @@ npm run build --workspace=demo-website
 ## Development Roadmap & Progress
 
 - **Phase 0:** Planning, Architecture, Documentation & Engineering Sign-off — **Completed**
-- **Phase 1:** Foundation & Infrastructure Setup — **In Progress** (`P1-01`, `P1-02`, `P1-03`, and `P1-04` completed; `P1-05` CI/E2E pending)
+- **Phase 1:** Foundation & Infrastructure Setup — **Completed** (`P1-01` through `P1-05` completed)
 - **Phases 2–10:** Auth/RBAC, Companies, Contacts/Leads, Demo Website/Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
 
 ## Known Limitations
