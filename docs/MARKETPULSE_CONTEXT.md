@@ -1,0 +1,224 @@
+# MarketPulse — Persistent Project Context & Handover Document
+
+> **Purpose:** Single persistent memory and handover document for starting new Antigravity chats with minimal token overhead and zero loss of verified engineering state.
+> **Last Verified:** 2026-12-04 (at commit `97b12e6`)
+
+---
+
+## A. Project Identity
+
+- **Project Name:** MarketPulse (_"Build. Analyze. Prioritize. Convert."_)
+- **Purpose:** B2B sales and marketing intelligence platform (CRM, single-website visitor tracking, deterministic buying-intent scoring, campaign management, analytics, task management, and real-time notifications).
+- **Problem Being Solved:** Businesses selling ERP software to jewellery manufacturers, wholesalers, and retailers face fragmented prospect records, no systematic buying-intent measurement, disconnected sales/marketing workflows, and poor follow-up tracking.
+- **Target Users (Frozen V1 Roles):** `admin`, `sales_manager`, `sales_representative`, `marketing_manager`.
+- **Current Version / Release:** V1 (Frozen Baseline) — **Phase 1 Completed** (`P1-01` through `P1-06`), **Phase 2 Pending Approval**.
+- **V1 Scope & Explicit Exclusions:**
+  - **Included:** Tracking and managing **one** designated jewellery ERP demonstration website (`demo-website/`) + MarketPulse dashboard (`client/`) + modular monolith backend (`server/`) + MongoDB Atlas + authenticated Socket.IO.
+  - **Excluded (Out of V1 Scope):** Multi-website tracking, multi-tenant SaaS architecture, general-purpose tracking SDK, cross-website visitor identity, IP-based identification/enrichment, AI-powered features, microservices, Kafka, external email/ad integrations.
+
+---
+
+## B. Authoritative Documentation & Hierarchy
+
+Follow this precedence order. If two documents contradict each other, **stop and request user clarification** rather than silently resolving the conflict:
+
+1. **Approved PRD:** `MarketPulse_PRD_v1.1.pdf` (Frozen V1 Baseline)
+2. **Approved Technical Design Document:** `MarketPulse_Technical_Design_Document (1).pdf`
+3. **Approved Phase 0 Decisions & Sign-off:** `MarketPulse Phase 0 Final Engineering Sign-off.pdf`
+4. **AI Agent Rules:** `agents.md`
+5. **This Context Document:** `docs/MARKETPULSE_CONTEXT.md`
+6. **Actual Repository Implementation:** Source files in `client/`, `server/`, `demo-website/`, `e2e/`, `.github/workflows/`
+
+**Known Cross-Document Conflicts / Open Items:**
+
+- **User Registration (`SEC-01`):** PRD Module 1 & Section 6 include public registration (`/register`), whereas Phase 0 Sign-off Section 2.1 proposes **invitation-based registration** (Admin-only user creation/invites, marked `Proposed` in Section 17).
+- **Task `Overdue` Status:** PRD Module 8 lists `Overdue` under Task Status, whereas TDD Section 15 & Phase 0 Sign-off Section 8.2 define `overdue` strictly as a **derived** condition (`dueDate < currentTime && status != completed`), not stored.
+
+---
+
+## C. Technology Stack (Frozen)
+
+| Layer                           | Technologies & Verified Installed Versions                                                                                                                                                                            | Responsibility                                                       |
+| :------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
+| **Runtime & Pkg Mgr**           | Node.js `24.23.0` (`/usr/local/bin/node`, CI `node-version: "24"`, `engines >= 20`), npm `11.17.0` workspaces                                                                                                         | Monorepo orchestration (`client`, `server`, `demo-website`)          |
+| **Backend (`server/`)**         | Express `5.3.0`, Mongoose `8.24.12`, Zod `4.6.7`, Pino `9.14.0`, Helmet `8.3.0`, CORS `2.8.6`, `cookie-parser@1.4.7`, `express-rate-limit@7.5.1`                                                                      | Modular monolith REST API (`/api/v1`), validation, logging, security |
+| **Backend (Phase 2+ Planned)**  | `bcrypt`, `jsonwebtoken`, `socket.io`, `multer` _(not installed yet)_                                                                                                                                                 | Password hashing, JWT auth, real-time notifications, file handling   |
+| **Dashboard (`client/`)**       | React `19.3.1`, `react-dom@19.3.1`, Vite `6.4.6`, Axios `1.22.0`, `lucide-react@0.487.0`, CSS3 custom properties _(planned: `react-router-dom`, `recharts`, `socket.io-client`)_                                      | Dashboard UI, light/dark themes, credentialed API calls              |
+| **Demo Site (`demo-website/`)** | React `19.3.1`, `react-dom@19.3.1`, Vite `6.4.6`                                                                                                                                                                      | Designated jewellery ERP demo website + isolated tracking            |
+| **Testing & Quality**           | Vitest `4.1.12`, Supertest `7.3.2`, `@testing-library/react@16.3.3`, `@testing-library/jest-dom@6.9.1`, `@testing-library/user-event@14.6.14`, `jsdom@26.1.0`, `@playwright/test`, ESLint `9.39.5`, Prettier `3.10.2` | Unit, integration, API, frontend, E2E (Chromium), lint, formatting   |
+| **Database & CI**               | MongoDB Atlas (`marketpulse-cluster`, DB `/marketpulse`), GitHub Actions (`.github/workflows/ci.yml`)                                                                                                                 | Persistence & automated CI                                           |
+
+---
+
+## D. Architecture (Implemented vs. Planned)
+
+### 1. Repository Structure
+
+Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScript**, **no Tailwind**):
+
+- `server/` — Express modular monolith backend (`Routes -> Middleware -> Controllers -> Services -> Models`)
+- `client/` — MarketPulse React + Vite dashboard
+- `demo-website/` — Separate React + Vite jewellery ERP demonstration website
+- `e2e/` — Playwright E2E smoke tests (`dashboard.spec.js`, `demo-website.spec.js`)
+- `docs/` — `MARKETPULSE_CONTEXT.md`, `INTERVIEW_PREPARATION.md`, `DEVELOPMENT_LOG.md`
+- `.github/workflows/ci.yml` — GitHub Actions CI pipeline
+
+### 2. Implemented Architecture (Phase 1)
+
+- **Backend (`server/`):**
+  - `src/app.js` exports `createApp()` and `app` (isolated from HTTP server startup).
+  - `src/server.js` loads env, calls `connectDatabase()`, starts HTTP server, handles `SIGINT`/`SIGTERM` graceful shutdown.
+  - `src/config/env.js` loads root `.env` via `process.loadEnvFile()` when `NODE_ENV !== "test"` and validates with Zod (`validateEnv()`).
+  - `src/config/database.js` implements `connectDatabase()`, `disconnectDatabase()`, and `checkDatabaseHealth(connection)` (checks `readyState === 1` + `db.admin().ping()`).
+  - `src/config/logger.js` + `src/middleware/requestLogger.js` configure Pino with `X-Request-Id` correlation and redaction (`authorization`, `cookie`, `password`, `passwordHash`, `token`, `refreshToken`, `secret`).
+  - `src/config/cors.js` enforces allowlist (`CLIENT_URL`, `DEMO_WEBSITE_URL`) with `credentials: true`.
+  - `src/middleware/{rateLimiter,notFound,errorHandler}.js` + `src/utils/{ApiError,ApiResponse,asyncHandler}.js` enforce TDD Section 9 envelopes (`{ success: true, data, message, meta }` / `{ success: false, error: { code, message, details }, requestId }`).
+  - `src/modules/health/` implements `GET /api/v1/health` (`200` when DB ping succeeds; `503 SERVICE_UNAVAILABLE` when disconnected).
+- **Dashboard (`client/`):**
+  - `src/styles/{tokens,themes,globals,utilities}.css` define TDD CSS custom properties for light (`:root`) and dark (`[data-theme="dark"]`) themes.
+  - `src/app/providers/ThemeProvider.jsx` + `src/context/ThemeContext.js` + `src/hooks/useTheme.js` + `src/components/common/ThemeToggle.jsx` persist theme to `localStorage["marketpulse-theme"]` with `try/catch` and invalid-value fallback.
+  - `src/services/api.js` exports centralized Axios instance (`VITE_API_URL`, `withCredentials: true`) and `normalizeApiError()`.
+  - `src/components/common/{LoadingState,ErrorState}.jsx` provide accessible (`role="status"`, `role="alert"`) state foundations.
+- **Demo Website (`demo-website/`):**
+  - Minimal `Aurelia ERP` shell (`src/App.jsx`, `src/main.jsx`, `src/styles/globals.css`).
+  - Isolated `src/tracking/tracker.js` (`initTrackingPlaceholder()`) with zero UI imports and not yet wired to UI.
+
+### 3. Planned Architecture (Phase 2+ — Not Yet Implemented)
+
+- **Phase 2 (Auth & RBAC):** `Users`, `RefreshTokens`, `AuditLogs` models; JWT access/refresh HTTP-only cookies + rotation + reuse detection; CSRF protection; RBAC + object-level authorization middleware.
+- **Phase 3–4 (CRM):** `Companies`, `Contacts`, `Leads` modules with status transition rules and archival.
+- **Phase 5–6 (Tracking & Scoring):** `demo-website` pages + consent/visitor/session/eventQueue; `Activities` with unique `eventId` idempotency; deterministic 0–100 scoring engine.
+- **Phase 7–9 (Campaigns, Analytics, Tasks, Notifications):** `Campaigns`, `CampaignAccounts`, MongoDB aggregation analytics, `Tasks`, `Notifications` + authenticated Socket.IO (`user:<userId>` rooms).
+
+---
+
+## E. Development Progress
+
+| Phase           | Objective                                                                                                     | Tasks & IDs                                                                                                                                                                                                         | Key Commits                                                                            | Completion Status                                                               |
+| :-------------- | :------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------ |
+| **Phase 0**     | Requirements, architecture, DB, security, API, testing sign-off                                               | PRD v1.1, TDD, Phase 0 Sign-off                                                                                                                                                                                     | `8482721` (docs committed)                                                             | **COMPLETED** _(Section 17 `Proposed` items await explicit approval per phase)_ |
+| **Phase 1**     | Foundation & Infrastructure Setup                                                                             | `P1-01` Root/Git/Lint/Docs; `P1-02` Server & Health; `P1-03` Client & Theme; `P1-04` Demo Website Shell; `P1-04.1` Zod/Vitest Security Fix; `P1-05` CI & Playwright; `P1-06` Live Atlas `/marketpulse` Verification | `8482721`, `a31f395`, `0a211cf`, `15de225`, `bf5fa33`, `5bffca2`, `4881646`, `97b12e6` | **COMPLETED** _(locally verified; hosted CI run unverified on private repo)_    |
+| **Phase 2**     | Authentication & RBAC                                                                                         | User/session models, auth endpoints, RBAC, audit logs, frontend auth                                                                                                                                                | —                                                                                      | **PENDING APPROVAL** (blocked on `SEC-01`..`SEC-03`, `RBAC-02`)                 |
+| **Phases 3–10** | Companies, Contacts/Leads, Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification | —                                                                                                                                                                                                                   | —                                                                                      | **NOT STARTED**                                                                 |
+
+---
+
+## F. Current Project State
+
+- **Current Phase:** Phase 1 Complete -> Ready for Phase 2 upon decision sign-off.
+- **Current / Latest Completed Task:** `P1-06` Live Database Connectivity Verification (completed 2026-12-04).
+- **Latest Git Commit:** `97b12e6` (`fix(server): load root .env file in non-test environments`) on `main`.
+- **Branch & Remote State:** `main` is **1 commit ahead** of `origin/main` (`4881646`). Working tree is clean (`.env` is ignored).
+- **Latest Verified Local Checks:**
+  - `npm run test:server`: **16/16 passed** (`vitest v4.1.12`)
+  - `npm run test:client`: **8/8 passed** (`vitest v4.1.12`, verified at `4881646`)
+  - `npm run test:e2e`: **3/3 passed** (Chromium, verified at `4881646`)
+  - `npm run build:client` & `npm run build:demo`: **Passed** (verified at `4881646`)
+  - `npm run lint` & `npm run format:check`: **Passed** (verified at `97b12e6`)
+  - `npm audit`: **0 vulnerabilities** (verified at `4881646`)
+- **CI Status:** Local CI sequence passed; **hosted GitHub Actions run has NOT been verified** (private repo returned HTTP 404 to unauthenticated API check, `gh` CLI not installed).
+- **Database Connectivity Status:** **Verified live** under `/usr/local/bin/node` (`v24.23.0`) on `PORT=5001` against `marketpulse-cluster.ndaxzc3.mongodb.net`, database `marketpulse` (`GET /api/v1/health` returned HTTP `200`, `database: "connected"`).
+- **Active Background Process Note:** Frontend Vite dev server (`@marketpulse/client`, port `5173`) was started as a daemon during the previous chat session.
+
+---
+
+## G. Architecture and Engineering Decisions Log
+
+| ID                                                                                                | Decision                                                                                                                                            | Reason                                                            | Status                                 | Phase       | Consequences / Dependencies                         |
+| :------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------- | :------------------------------------- | :---------- | :-------------------------------------------------- |
+| **ARCH-01**                                                                                       | Modular Monolith in npm workspaces (`server`, `client`, `demo-website`) with ESM                                                                    | Lowers infra complexity while keeping clean domain/app boundaries | **APPROVED**                           | Phase 0 / 1 | Frozen stack; no TypeScript/microservices           |
+| **ARCH-02**                                                                                       | Separate `app.js` from `server.js`                                                                                                                  | Enables Supertest testing without live port/DB                    | **APPROVED**                           | Phase 1     | All future routes mount in `app.js`                 |
+| **ARCH-03**                                                                                       | Built-in `process.loadEnvFile()` in `env.js` (skipped in `test`)                                                                                    | Loads root `.env` without adding `dotenv` or polluting tests      | **APPROVED**                           | Phase 1     | Requires Node `>=20.12` (using `24.23.0`)           |
+| **ARCH-04**                                                                                       | CSS custom properties (`tokens.css`, `themes.css`) without Tailwind                                                                                 | Matches frozen stack; instant `[data-theme="dark"]` switching     | **APPROVED**                           | Phase 1     | All Phase 2+ UI must use CSS tokens                 |
+| **SEC-04 / TRACK-01 / NOTIF-01 / API-02**                                                         | CSRF protection, tracking consent/privacy, notification deduplication, OpenAPI spec                                                                 | Mandatory in Phase 0 Sign-off Section 17                          | **APPROVED (Mandatory)**               | Phases 2–9  | Must be implemented and tested in respective phases |
+| **SEC-01**                                                                                        | Invitation-based registration (Admin-only invites; no public `/register`)                                                                           | Internal B2B app security vs. PRD public `/register`              | **PROPOSED**                           | Phase 2     | Blocks Phase 2 auth design until approved           |
+| **SEC-02 / SEC-03**                                                                               | 15m JWT access token + 7d rotating refresh token with reuse detection in HTTP-only cookies                                                          | Session security baseline                                         | **PROPOSED**                           | Phase 2     | Requires approval before Phase 2                    |
+| **RBAC-02**                                                                                       | Complete operation-level permission & ownership matrix                                                                                              | Object-level authorization enforcement                            | **PROPOSED (Requires final approval)** | Phase 2+    | Requires approval before Phase 2                    |
+| **LEAD-01 / SCORE-01 / TASK-01..02 / CAMP-01 / DB-01 / API-01 / ANA-01..02 / OPS-01..02 / QA-01** | Lead transitions, 24h repeat-visit window, task reminders, campaign target count/attribution, archival, pagination, analytics, backups, p95 targets | Phase 0 Sign-off Section 17 items                                 | **PROPOSED / NEEDS CLARIFICATION**     | Phases 3–10 | Must be approved before each governing phase        |
+
+---
+
+## H. Environment and Developer Setup
+
+- **Runtime:** **Node.js `24.23.0`** (`/usr/local/bin/node`) is required locally on macOS for MongoDB Atlas TLS compatibility. _(Default `/opt/homebrew/bin/node` `v26.5.1` hits TLS Alert 80 / CA errors with Atlas shards.)_
+- **Package Manager:** `npm` (`11.17.0`) with workspaces.
+- **Install & Run Commands:**
+  - `npm install` (from root)
+  - Backend: `PORT=5001 /usr/local/bin/node server/src/server.js` (or `PATH="/usr/local/bin:$PATH" npm run dev --workspace=server`)
+  - Dashboard (`5173`): `npm run dev --workspace=client`
+  - Demo Website (`5174`): `npm run dev --workspace=demo-website`
+- **Environment Variable Names (see `.env.example`; NEVER store values in docs/Git):**
+  - Backend: `NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `ACCESS_TOKEN_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_IN`, `CLIENT_URL`, `DEMO_WEBSITE_URL`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `LOG_LEVEL`
+  - Frontend (public only): `VITE_API_URL`, `VITE_SOCKET_URL`
+- **Verified Environment Pitfalls & Solutions:**
+  1. **macOS Port `5000` Conflict:** macOS AirPlay Receiver (`ControlCenter`) occupies port `5000` and returns `403`. Use `PORT=5001` in `.env` locally.
+  2. **Node 26 vs. Node 24 Atlas TLS:** Always run backend against Atlas with `/usr/local/bin/node` (`v24.23.0`).
+  3. **Node 26 `localStorage` in `jsdom`:** `client/tests/setup.js` provides an in-memory `Storage` polyfill when `window.localStorage.getItem` is unavailable.
+  4. **Playwright `webServer` & HTTP Proxy:** `playwright.config.js` uses `port: 5173` / `port: 5174` (direct TCP check) rather than `url:` so local HTTP proxies do not falsely report ports as in-use.
+
+---
+
+## I. Testing and Quality Assurance Summary
+
+| Check          | Command                                      | Last Verified Result  | Scope / Notes                                                                |
+| :------------- | :------------------------------------------- | :-------------------- | :--------------------------------------------------------------------------- |
+| Backend Tests  | `npm run test:server`                        | **16/16 passed**      | `health.test.js` (mocked DB ping & unit checks; no live Atlas in unit tests) |
+| Frontend Tests | `npm run test:client`                        | **8/8 passed**        | `ThemeProvider.test.jsx` (4), `api.test.js` (4)                              |
+| E2E Tests      | `npm run test:e2e`                           | **3/3 passed**        | Chromium (`dashboard.spec.js`, `demo-website.spec.js`)                       |
+| Builds         | `npm run build:client`, `npm run build:demo` | **Passed**            | Vite production bundles (`dist/`)                                            |
+| Lint & Format  | `npm run lint`, `npm run format:check`       | **Passed**            | ESLint 9 + Prettier                                                          |
+| Security Audit | `npm audit`                                  | **0 vulnerabilities** | 371 packages audited                                                         |
+| Hosted CI      | `.github/workflows/ci.yml`                   | **Not Verified**      | Pushed to `4881646`; private repo prevents unauthenticated API check         |
+
+---
+
+## J. Known Issues and Technical Debt
+
+| Issue                                                  | Severity | Impact                                       | Phase / Task | Proposed Resolution                                                  | Status       |
+| :----------------------------------------------------- | :------- | :------------------------------------------- | :----------- | :------------------------------------------------------------------- | :----------- |
+| Hosted GitHub Actions run unverified                   | Medium   | Cannot confirm remote Ubuntu runner pass yet | `P1-05`      | Push `97b12e6` and check `github.com/Aditya9425/MarketPulse/actions` | **Open**     |
+| `main` ahead of `origin/main` by 1 commit (`97b12e6`)  | Low      | Remote lacks `.env` loader fix               | `P1-06`      | `git push origin main`                                               | **Open**     |
+| Transient Atlas `SSL alert number 80` on first connect | Low      | Occasional initial Atlas M0 handshake reset  | `P1-06`      | Retry / ensure Node 24 LTS; monitor during Phase 2                   | **Observed** |
+| Playwright only runs Chromium                          | Low      | Firefox/WebKit not yet in CI                 | `P1-05`      | Expand `playwright.config.js` before release (Phase 10)              | **Deferred** |
+| Phase 0 Section 17 `Proposed` decisions unapproved     | High     | Blocks Phase 2 implementation                | Phase 0 / 2  | User sign-off on `SEC-01`..`SEC-03`, `RBAC-02`                       | **Blocked**  |
+
+---
+
+## K. Next Actions (Execution Order)
+
+1. **Pre-Phase 2 Housekeeping (Immediate):**
+   - Push `97b12e6` (`git push origin main`) and confirm `.github/workflows/ci.yml` passes on GitHub.
+   - Obtain user approval on Phase 0 Section 17 auth/RBAC decisions (`SEC-01`, `SEC-02`, `SEC-03`, `RBAC-02`).
+2. **Task `P2-01`: Auth & RBAC Specification & Models** _(Dependencies: `P1-06` + `SEC-01..03`, `RBAC-02` approval)_
+   - Expected files: `server/src/constants/roles.js`, `server/src/modules/users/user.model.js`, `server/src/modules/auth/refreshToken.model.js`, `auditLog.model.js`, `docs/DATABASE_DESIGN.md`.
+   - Acceptance criteria: Schemas, unique `email` index, bcrypt hashing, and role enums verified by unit/integration tests.
+3. **Task `P2-02`: Authentication Endpoints & Middleware** _(Dependencies: `P2-01`)_
+   - Expected files: `server/src/modules/auth/*`, `server/src/middleware/{authenticate,authorize,validate}.js`, `csrf` protection, Supertest auth/rotation/reuse tests.
+4. **Task `P2-03`: Frontend Auth Flow & Protected Routes** _(Dependencies: `P2-02`)_
+   - Expected files: `client/src/app/router.jsx`, `client/src/app/providers/AuthProvider.jsx`, `client/src/modules/auth/*`, `client/src/modules/users/*`, Vitest + Playwright auth E2E tests.
+
+---
+
+## L. New Chat Handover Instructions
+
+```text
+When a new chat begins:
+
+1. Read `docs/MARKETPULSE_CONTEXT.md` completely.
+2. Read `AGENTS.md` and relevant authoritative documents.
+3. Inspect the current repository state and Git status.
+4. Verify the current task and its dependencies.
+5. Compare the actual implementation with the context document.
+6. Identify any mismatch between documented and actual state.
+7. Continue from the next pending task without repeating completed work.
+8. Do not introduce scope expansion or change approved architecture without permission.
+9. Ask me only when a genuine decision or missing requirement requires my input.
+
+Do not blindly trust stale context. Verify it against the repository.
+```
+
+---
+
+## Mandatory Updating Rules
+
+Update `docs/MARKETPULSE_CONTEXT.md` after every completed task that materially changes the project, after every completed phase, after any decision approval/rejection, after important bug/security fixes, after stack/DB/API/structure changes, and after major test/deployment milestones. Always reflect verified repository state, never planned-only state.
