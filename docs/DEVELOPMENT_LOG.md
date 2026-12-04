@@ -20,3 +20,9 @@
 - **Status:** Completed
 - **Summary:** Created `@marketpulse/client` React + Vite ESM workspace with CSS custom property design tokens (`tokens.css`, `themes.css`, `globals.css`, `utilities.css`), `ThemeProvider` + `ThemeToggle` with `localStorage` persistence, centralized Axios client (`api.js`) with `withCredentials: true` and error normalization, accessible `LoadingState`/`ErrorState` components, and 8 passing Vitest + React Testing Library tests. Verified Vite production build (`dist/`).
 - **Authoritative References:** `AGENTS.md`, `MarketPulse_PRD_v1.1.pdf` (Sections 7, 11), `MarketPulse_Technical_Design_Document (1).pdf` (Sections 3, 4, 5, 20, 24).
+
+### [2026-12-04] Task P1-04: Demo Website (`demo-website/`) Foundation
+
+- **Status:** Completed
+- **Summary:** Created `@marketpulse/demo-website` React + Vite ESM workspace (port `5174`) with initial jewellery ERP demonstration shell and isolated `src/tracking/tracker.js` placeholder (`initTrackingPlaceholder`). Verified production build (`vite build`), root lint, formatting, and npm workspace tree.
+- **Authoritative References:** `AGENTS.md`, `MarketPulse_PRD_v1.1.pdf` (Sections 2.3, 4.1, 4.2), `MarketPulse_Technical_Design_Document (1).pdf` (Sections 2, 4, 24).

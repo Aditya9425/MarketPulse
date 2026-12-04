@@ -268,3 +268,74 @@ The MarketPulse dashboard needs a clean, accessible, theme-capable frontend foun
 ### 15. Lessons Learned
 
 - Verifying production builds (`vite build`) alongside unit tests catches bundling/import issues early.
+
+---
+
+## Task P1-04: Demo Website (`demo-website/`) Foundation
+
+**Completion Date:** 2026-12-04
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P1-04` — Scaffold `@marketpulse/demo-website` React + Vite ESM workspace, initial jewellery ERP demonstration shell, and isolated `src/tracking/` placeholder.
+- **Date:** 2026-12-04
+
+### 2. Problem Being Solved
+
+MarketPulse V1 tracks visitor engagement on one designated jewellery ERP website, which must live in a separate application workspace from the MarketPulse dashboard and keep its tracking logic decoupled from presentation components.
+
+### 3. Why the Implementation Was Needed
+
+Establishing `demo-website/` as its own npm workspace (running on port `5174`, matching `DEMO_WEBSITE_URL` in `.env.example`) completes the three-app monorepo layout (`client/`, `server/`, `demo-website/`) before CI/E2E setup (`P1-05`) and Phase 5 tracking implementation.
+
+### 4. Technical Concepts Involved
+
+- **Workspace Isolation:** Separate Vite + React runtime with independent `index.html`, `vite.config.js`, and `package.json`.
+- **Tracking Decoupling:** `src/tracking/tracker.js` has zero imports from UI components and is not imported by UI presentation components in Phase 1.
+
+### 5. Technologies and Libraries Used
+
+- `react` (`^19.1.0`), `react-dom` (`^19.1.0`), `vite` (`^6.3.2`), `@vitejs/plugin-react` (`^4.4.1`) — all deduplicated with `@marketpulse/client`.
+
+### 6. Architecture and Data Flow
+
+`demo-website/index.html` -> `src/main.jsx` -> `src/App.jsx` (presentation shell). `src/tracking/tracker.js` remains an isolated placeholder until Phase 5.
+
+### 7. Implementation Explanation
+
+- Created `demo-website/package.json` (`@marketpulse/demo-website`), `vite.config.js` (port `5174`), `index.html`, `public/favicon.svg`, `src/styles/globals.css`, `src/App.jsx`, `src/main.jsx`, and `src/tracking/tracker.js` (`initTrackingPlaceholder`).
+
+### 8. Important Code and Design Decisions
+
+- Kept `demo-website` minimal (no fake ERP catalog, no visitor IDs, no backend calls) to strictly respect V1 Phase 1 scope boundaries.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Separate workspace vs. route inside `client/`:** Keeping `demo-website/` as a separate Vite app mirrors real-world cross-origin tracking and independent deployment (Vercel).
+
+### 10. Testing and Debugging Process
+
+- Verified `npm run build --workspace=demo-website` (`vite build` succeeded in 234ms).
+- Verified `npm run lint`, `npm run format:check`, and `npm ls --workspaces --depth=0`.
+
+### 11. Possible Technical Interview Questions
+
+1. Why keep the demo website's `src/tracking/` module independent of React UI components?
+2. Why run `demo-website` on a separate origin (`localhost:5174`) from `client` (`localhost:5173`)?
+
+### 12. Detailed Answers
+
+1. Decoupling tracking from presentation ensures UI refactors do not break event capture, and tracking logic (visitor ID, session, retry queue) can be tested independently.
+2. Separate origins exercise the exact CORS allowlist (`CLIENT_URL`, `DEMO_WEBSITE_URL`) and tracking security boundaries required in production.
+
+### 13. Follow-up Questions
+
+- How will `demo-website` handle tracking consent before activating non-essential tracking in Phase 5?
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Importing `client/` utilities or sharing `localStorage` assumptions with `demo-website/`—they are distinct applications on distinct origins.
+
+### 15. Lessons Learned
+
+- Aligning React and Vite versions across `client/` and `demo-website/` avoids duplicate packages in `package-lock.json`.

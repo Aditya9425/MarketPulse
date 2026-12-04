@@ -73,7 +73,14 @@ MarketPulse/
 │   │   ├── app.js           # Express app setup (isolated from server startup)
 │   │   └── server.js        # HTTP server, MongoDB connection, graceful shutdown
 │   └── tests/integration/   # Vitest + Supertest integration tests
-├── demo-website/            # Jewellery ERP demo website (pending P1-04)
+├── demo-website/            # Jewellery ERP demo website (scaffolded in P1-04)
+│   ├── public/              # favicon.svg
+│   ├── src/
+│   │   ├── styles/          # globals.css
+│   │   ├── tracking/        # Isolated tracking placeholder (tracker.js)
+│   │   ├── App.jsx          # Demo website shell
+│   │   └── main.jsx         # Entry point
+│   └── vite.config.js       # Vite configuration (port 5174)
 ├── docs/                    # Project & engineering documentation
 │   ├── INTERVIEW_PREPARATION.md
 │   └── DEVELOPMENT_LOG.md
@@ -108,6 +115,7 @@ npm run format:check
 npm test --workspace=server
 npm test --workspace=client
 npm run build --workspace=client
+npm run build --workspace=demo-website
 ```
 
 ## API & Database Documentation
@@ -121,11 +129,11 @@ npm run build --workspace=client
 ## Development Roadmap & Progress
 
 - **Phase 0:** Planning, Architecture, Documentation & Engineering Sign-off — **Completed**
-- **Phase 1:** Foundation & Infrastructure Setup — **In Progress** (`P1-01`, `P1-02`, and `P1-03` completed)
+- **Phase 1:** Foundation & Infrastructure Setup — **In Progress** (`P1-01`, `P1-02`, `P1-03`, and `P1-04` completed; `P1-05` CI/E2E pending)
 - **Phases 2–10:** Auth/RBAC, Companies, Contacts/Leads, Demo Website/Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
 
 ## Known Limitations
 
-- Demo website (`demo-website/`) workspace is not yet scaffolded as of Task `P1-03`.
+- Demo website (`demo-website/`) contains only the foundation shell and an inactive tracking placeholder (`initTrackingPlaceholder`); product/pricing/contact pages and tracking SDK are deferred to Phase 5.
 - Backend feature modules (`auth`, `users`, `companies`, `contacts`, `leads`, etc.) are not yet implemented; only `GET /api/v1/health` is active.
 - Several Phase 0 supplementary engineering decisions (e.g., invitation-based registration vs. public `/register`, lead transition rules, repeated-visit window, RBAC operation matrix) remain marked `Proposed` or `Requires final approval` in the Phase 0 Sign-off document.
