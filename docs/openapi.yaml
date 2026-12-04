@@ -1,0 +1,158 @@
+openapi: 3.0.3
+info:
+  title: MarketPulse API
+  version: 1.0.0
+  description: MarketPulse B2B Sales & Marketing Intelligence Platform REST API (Phase 1 & Phase 2).
+servers:
+  - url: http://localhost:5001/api/v1
+    description: Local development server
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200":
+          description: Application and database healthy
+        "503":
+          description: Database disconnected
+  /auth/csrf:
+    get:
+      summary: Issue CSRF cookie and token
+      responses:
+        "200":
+          description: CSRF token issued
+  /auth/login:
+    post:
+      summary: Authenticate with email and password
+      responses:
+        "200":
+          description: Authenticated; sets HttpOnly access/refresh cookies and CSRF cookie
+        "401":
+          description: Invalid credentials
+        "403":
+          description: Account inactive
+  /auth/refresh:
+    post:
+      summary: Atomically rotate refresh token and issue new access token
+      responses:
+        "200":
+          description: Session refreshed
+        "401":
+          description: Missing, invalid, or reused refresh token
+        "403":
+          description: CSRF failure or inactive account
+  /auth/logout:
+    post:
+      summary: Revoke active refresh session and clear auth cookies
+      responses:
+        "200":
+          description: Logged out
+  /auth/me:
+    get:
+      summary: Get current authenticated user
+      responses:
+        "200":
+          description: Current user profile
+        "401":
+          description: Authentication required
+  /auth/change-password:
+    post:
+      summary: Change current user password and revoke all active sessions
+      responses:
+        "200":
+          description: Password changed
+        "401":
+          description: Current password incorrect
+  /auth/invitations:
+    get:
+      summary: List invitations (Admin only)
+      responses:
+        "200":
+          description: Invitations list
+        "403":
+          description: Permission denied
+    post:
+      summary: Create single-use user invitation (Admin only)
+      responses:
+        "201":
+          description: Invitation created with one-time raw token
+        "409":
+          description: Email already in use
+  /auth/invitations/{id}:
+    delete:
+      summary: Revoke an unused invitation (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invitation revoked
+  /auth/invitations/verify:
+    get:
+      summary: Verify invitation token validity
+      parameters:
+        - in: query
+          name: token
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Invitation valid
+        "400":
+          description: Invalid or expired invitation
+  /auth/invitations/accept:
+    post:
+      summary: Accept invitation, create user account, and start session
+      responses:
+        "201":
+          description: Account activated
+        "400":
+          description: Invalid or expired invitation
+  /users:
+    get:
+      summary: List users with pagination and filters (Admin only)
+      responses:
+        "200":
+          description: Paginated user list
+        "403":
+          description: Permission denied
+  /users/{id}/role:
+    patch:
+      summary: Update user role and optional reporting manager (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Role updated
+        "409":
+          description: Self-demotion forbidden
+  /users/{id}/status:
+    patch:
+      summary: Activate or deactivate user account (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Status updated
+        "409":
+          description: Self-deactivation forbidden
+  /audit-logs:
+    get:
+      summary: List immutable audit logs (Admin only)
+      responses:
+        "200":
+          description: Paginated audit log entries
+        "403":
+          description: Permission denied

@@ -8,6 +8,9 @@ import { apiRateLimiter } from "./middleware/rateLimiter.js";
 import { notFound } from "./middleware/notFound.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import healthRoutes from "./modules/health/health.routes.js";
+import authRoutes from "./modules/auth/auth.routes.js";
+import userRoutes from "./modules/users/user.routes.js";
+import auditRoutes from "./modules/audit/audit.routes.js";
 
 /**
  * Create and configure the Express application without starting the HTTP server.
@@ -26,6 +29,9 @@ export function createApp() {
 
   app.use("/api/v1", apiRateLimiter);
   app.use("/api/v1/health", healthRoutes);
+  app.use("/api/v1/auth", authRoutes);
+  app.use("/api/v1/users", userRoutes);
+  app.use("/api/v1/audit-logs", auditRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

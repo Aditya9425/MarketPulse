@@ -2,60 +2,86 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ThemeContext } from "../../context/ThemeContext.js";
 
 export const THEME_STORAGE_KEY = "marketpulse-theme";
-const VALID_THEMES = new Set(["light", "dark"]);
+const VALID_PREFERENCES = new Set(["system", "light", "dark"]);
 
-function getInitialTheme() {
+function getSystemTheme() {
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  }
+  return "light";
+}
+
+function getInitialPreference() {
   try {
     const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (stored && VALID_THEMES.has(stored)) {
+    if (stored && VALID_PREFERENCES.has(stored)) {
       return stored;
     }
   } catch {
     // Ignore storage access errors in restricted browser contexts
   }
-
-  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-  }
-
-  return "light";
+  return "system";
 }
 
 export function ThemeProvider({ children, defaultTheme }) {
-  const [theme, setThemeState] = useState(() => {
-    if (defaultTheme && VALID_THEMES.has(defaultTheme)) {
+  const [preference, setPreference] = useState(() => {
+    if (defaultTheme && VALID_PREFERENCES.has(defaultTheme)) {
       return defaultTheme;
     }
-    return getInitialTheme();
+    return getInitialPreference();
   });
 
+  const [systemTheme, setSystemTheme] = useState(() => getSystemTheme());
+
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return undefined;
+    }
+    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = (event) => {
+      setSystemTheme(event.matches ? "dark" : "light");
+    };
+
+    mediaQuery.addEventListener("change", handleChange);
+    return () => {
+      mediaQuery.removeEventListener("change", handleChange);
+    };
+  }, []);
+
+  const resolvedTheme = preference === "system" ? systemTheme : preference;
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", resolvedTheme);
+    document.documentElement.setAttribute("data-theme-preference", preference);
     try {
-      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+      window.localStorage.setItem(THEME_STORAGE_KEY, preference);
     } catch {
       // Ignore storage write failures
     }
-  }, [theme]);
+  }, [resolvedTheme, preference]);
 
-  const setTheme = useCallback((nextTheme) => {
-    if (VALID_THEMES.has(nextTheme)) {
-      setThemeState(nextTheme);
+  const setTheme = useCallback((nextPreference) => {
+    if (VALID_PREFERENCES.has(nextPreference)) {
+      setPreference(nextPreference);
     }
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === "dark" ? "light" : "dark"));
+    setPreference((prev) => {
+      const current = prev === "system" ? getSystemTheme() : prev;
+      return current === "dark" ? "light" : "dark";
+    });
   }, []);
 
   const value = useMemo(
     () => ({
-      theme,
-      isDark: theme === "dark",
+      theme: resolvedTheme,
+      preference,
+      isDark: resolvedTheme === "dark",
       setTheme,
       toggleTheme
     }),
-    [theme, setTheme, toggleTheme]
+    [resolvedTheme, preference, setTheme, toggleTheme]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

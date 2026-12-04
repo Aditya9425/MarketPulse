@@ -1,24 +1,59 @@
 import { expect, test } from "@playwright/test";
 
-const DASHBOARD_URL = "http://127.0.0.1:5173";
+const DASHBOARD_URL = "http://localhost:5173";
 
-test.describe("MarketPulse Dashboard Smoke Tests", () => {
-  test("loads dashboard shell without uncaught browser errors", async ({ page }) => {
+test.describe("MarketPulse Dashboard Auth & Shell Smoke Tests", () => {
+  test("redirects unauthenticated visitor to /login without uncaught browser errors", async ({
+    page
+  }) => {
     const pageErrors = [];
     const consoleErrors = [];
 
     page.on("pageerror", (error) => pageErrors.push(error.message));
     page.on("console", (msg) => {
-      if (msg.type() === "error") {
+      if (msg.type() === "error" && !msg.text().includes("401")) {
         consoleErrors.push(msg.text());
       }
     });
 
+    await page.route("**/api/v1/auth/me", (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: false,
+          error: {
+            code: "AUTHENTICATION_REQUIRED",
+            message: "Authentication required",
+            details: []
+          }
+        })
+      })
+    );
+    await page.route("**/api/v1/auth/refresh", (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: false,
+          error: {
+            code: "REFRESH_TOKEN_MISSING",
+            message: "Refresh token is required",
+            details: []
+          }
+        })
+      })
+    );
+
     await page.goto(DASHBOARD_URL);
 
-    await expect(page.getByRole("heading", { name: "MarketPulse" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Frontend Foundation Ready" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /switch to dark theme/i })).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("heading", { name: "MarketPulse", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in to MarketPulse" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /use system theme/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
@@ -28,23 +63,20 @@ test.describe("MarketPulse Dashboard Smoke Tests", () => {
     const pageErrors = [];
     page.on("pageerror", (error) => pageErrors.push(error.message));
 
-    await page.goto(DASHBOARD_URL);
+    await page.goto(`${DASHBOARD_URL}/login`);
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
-    const toggleToDark = page.getByRole("button", { name: /switch to dark theme/i });
+    const toggleToDark = page.getByRole("button", { name: /use dark theme/i });
     await toggleToDark.click();
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("button", { name: /switch to light theme/i })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expect(toggleToDark).toHaveAttribute("aria-pressed", "true");
 
     await page.reload();
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("button", { name: /switch to light theme/i })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: /use dark theme/i })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
@@ -54,5 +86,10 @@ test.describe("MarketPulse Dashboard Smoke Tests", () => {
     );
     expect(persistedTheme).toBe("dark");
     expect(pageErrors).toEqual([]);
+  });
+
+  test("blocks unauthenticated access to protected /users route", async ({ page }) => {
+    await page.goto(`${DASHBOARD_URL}/users`);
+    await expect(page).toHaveURL(/\/login$/);
   });
 });

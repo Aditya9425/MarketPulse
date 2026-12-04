@@ -1,0 +1,62 @@
+export const ROLES = Object.freeze({
+  ADMIN: "admin",
+  SALES_MANAGER: "sales_manager",
+  SALES_REPRESENTATIVE: "sales_representative",
+  MARKETING_MANAGER: "marketing_manager"
+});
+
+export const ROLE_LABELS = Object.freeze({
+  [ROLES.ADMIN]: "Admin",
+  [ROLES.SALES_MANAGER]: "Sales Manager",
+  [ROLES.SALES_REPRESENTATIVE]: "Sales Representative",
+  [ROLES.MARKETING_MANAGER]: "Marketing Manager"
+});
+
+export const CAPABILITIES = Object.freeze({
+  MANAGE_USERS: "manage_users",
+  VIEW_COMPANIES: "view_companies",
+  VIEW_CONTACTS: "view_contacts",
+  VIEW_LEADS: "view_leads",
+  MANAGE_CAMPAIGNS: "manage_campaigns",
+  VIEW_ANALYTICS: "view_analytics",
+  MANAGE_TASKS: "manage_tasks",
+  VIEW_NOTIFICATIONS: "view_notifications"
+});
+
+const ROLE_CAPABILITIES = Object.freeze({
+  [ROLES.ADMIN]: new Set(Object.values(CAPABILITIES)),
+  [ROLES.SALES_MANAGER]: new Set([
+    CAPABILITIES.VIEW_COMPANIES,
+    CAPABILITIES.VIEW_CONTACTS,
+    CAPABILITIES.VIEW_LEADS,
+    CAPABILITIES.VIEW_ANALYTICS,
+    CAPABILITIES.MANAGE_TASKS,
+    CAPABILITIES.VIEW_NOTIFICATIONS
+  ]),
+  [ROLES.SALES_REPRESENTATIVE]: new Set([
+    CAPABILITIES.VIEW_COMPANIES,
+    CAPABILITIES.VIEW_CONTACTS,
+    CAPABILITIES.VIEW_LEADS,
+    CAPABILITIES.VIEW_ANALYTICS,
+    CAPABILITIES.MANAGE_TASKS,
+    CAPABILITIES.VIEW_NOTIFICATIONS
+  ]),
+  [ROLES.MARKETING_MANAGER]: new Set([
+    CAPABILITIES.VIEW_COMPANIES,
+    CAPABILITIES.VIEW_CONTACTS,
+    CAPABILITIES.MANAGE_CAMPAIGNS,
+    CAPABILITIES.VIEW_ANALYTICS,
+    CAPABILITIES.VIEW_NOTIFICATIONS
+  ])
+});
+
+/**
+ * UI-level capability helper (actual security is always enforced by the backend).
+ * @param {string | undefined | null} role
+ * @param {string} capability
+ * @returns {boolean}
+ */
+export function hasCapability(role, capability) {
+  if (!role) return false;
+  return ROLE_CAPABILITIES[role]?.has(capability) ?? false;
+}

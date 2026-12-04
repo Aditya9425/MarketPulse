@@ -1,50 +1,79 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/app/App.jsx";
 import { THEME_STORAGE_KEY } from "../src/app/providers/ThemeProvider.jsx";
 import { ErrorState } from "../src/components/common/ErrorState.jsx";
 import { LoadingState } from "../src/components/common/LoadingState.jsx";
+import * as authService from "../src/modules/auth/auth.service.js";
 
-describe("ThemeProvider & Frontend Foundation", () => {
-  it("defaults to light theme and sets data-theme attribute on documentElement", () => {
-    render(<App />);
+describe("ThemeProvider & System/Light/Dark Appearance", () => {
+  let changeListeners = [];
+  let osDark = false;
 
-    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
-    expect(screen.getByRole("button", { name: /switch to dark theme/i })).toHaveAttribute(
-      "aria-pressed",
-      "false"
-    );
+  beforeEach(() => {
+    changeListeners = [];
+    osDark = false;
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches: query.includes("dark") ? osDark : false,
+      media: query,
+      addEventListener: (_event, cb) => changeListeners.push(cb),
+      removeEventListener: (_event, cb) => {
+        changeListeners = changeListeners.filter((fn) => fn !== cb);
+      }
+    }));
+    vi.spyOn(authService, "getCurrentUser").mockRejectedValue({ status: 401 });
   });
 
-  it("restores persisted dark theme from localStorage", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("defaults to system preference and responds live to OS theme changes", async () => {
+    render(<App />);
+
+    expect(await screen.findByRole("button", { name: /use system theme/i })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
+
+    // Simulate OS switching to dark mode
+    act(() => {
+      for (const listener of changeListeners) {
+        listener({ matches: true });
+      }
+    });
+
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+  });
+
+  it("restores persisted dark preference from localStorage", async () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
 
     render(<App />);
 
-    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
-    expect(screen.getByRole("button", { name: /switch to light theme/i })).toHaveAttribute(
+    expect(await screen.findByRole("button", { name: /use dark theme/i })).toHaveAttribute(
       "aria-pressed",
       "true"
     );
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 
-  it("toggles between light and dark themes and persists selection", async () => {
+  it("switches between system, dark, and light themes and persists selection", async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const toggleButton = screen.getByRole("button", { name: /switch to dark theme/i });
-    await user.click(toggleButton);
+    const darkButton = await screen.findByRole("button", { name: /use dark theme/i });
+    await user.click(darkButton);
 
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
-    expect(screen.getByRole("button", { name: /switch to light theme/i })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(darkButton).toHaveAttribute("aria-pressed", "true");
 
-    await user.click(screen.getByRole("button", { name: /switch to light theme/i }));
+    const lightButton = screen.getByRole("button", { name: /use light theme/i });
+    await user.click(lightButton);
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
   });

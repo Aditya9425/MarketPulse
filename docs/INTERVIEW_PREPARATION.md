@@ -492,3 +492,33 @@ Manual checks do not scale across three workspaces (`client`, `server`, `demo-we
 ### 15. Lessons Learned
 
 - Running the exact CI commands locally and validating YAML syntax before pushing catches path, port, and permission issues early.
+
+---
+
+## Phase 2 — Authentication & Authorization (`P2-01` through `P2-03`)
+
+- **Completion Date:** 2026-12-04
+- **Problem Solved:** Secured MarketPulse with invitation-only B2B onboarding, short-lived HttpOnly JWT access cookies, atomic rotating refresh tokens with family-wide reuse detection, double-submit CSRF + Origin protection, append-only audit logging, and RBAC + record-level ownership enforcement.
+- **Key Architectural & Security Decisions:**
+  1. **HttpOnly Cookies over `localStorage` (`SEC-02`):** Prevents XSS token exfiltration; paired with `mp_csrf_token` + `X-CSRF-Token` (`crypto.timingSafeEqual`) + Origin allowlist (`SEC-04`) to defend against CSRF.
+  2. **Atomic Refresh Rotation & Reuse Detection (`SEC-03`):** `RefreshToken.findOneAndUpdate({ tokenHash, revokedAt: null, expiresAt: { $gt: now } }, { $set: { revokedAt, revokedReason: "rotated", replacedByTokenHash } })` ensures at most one concurrent request can exchange a token; any replay of a revoked token revokes the entire `familyId` and writes `TOKEN_REFRESH_REUSE_DETECTED` to `AuditLogs`.
+  3. **Invitation-Only Onboarding (`SEC-01`):** Only Admins create invitations; tokens are SHA-256 hashed in MongoDB and consumed atomically via `findOneAndUpdate`. Initial admin is created via idempotent `bootstrapAdmin.js` CLI.
+  4. **Two-Layer RBAC (`RBAC-02`):** Route middleware checks role/capability (`authorize`, `authorizeCapability`), while `ownership.service.js` enforces record-level scope (`All`, `Team` via `Users.managerId`, `Assigned`, `Campaign`, `Own/assigned`) across single-record, bulk, and export paths.
+- **Common Interview Follow-ups:**
+  - _Why store SHA-256 hashes of refresh/invitation tokens instead of bcrypt?_ High-entropy 256-bit random tokens do not need slow key-stretching (unlike user passwords) and require fast O(1) unique-index lookup by `tokenHash`.
+  - _How do you prevent concurrent 401s on the frontend from triggering multiple rotations (and false reuse detection)?_ `client/src/services/api.js` shares a single in-flight `refreshPromise` across concurrent 401 responses.
+
+---
+
+## Phase 2 — Authentication & Authorization (`P2-01` through `P2-03`)
+
+- **Completion Date:** 2026-12-04
+- **Problem Solved:** Secured MarketPulse with invitation-only B2B onboarding, short-lived HttpOnly JWT access cookies, atomic rotating refresh tokens with family-wide reuse detection, double-submit CSRF + Origin protection, append-only audit logging, and RBAC + record-level ownership enforcement.
+- **Key Architectural & Security Decisions:**
+  1. **HttpOnly Cookies over `localStorage` (`SEC-02`):** Prevents XSS token exfiltration; paired with `mp_csrf_token` + `X-CSRF-Token` (`crypto.timingSafeEqual`) + Origin allowlist (`SEC-04`) to defend against CSRF.
+  2. **Atomic Refresh Rotation & Reuse Detection (`SEC-03`):** `RefreshToken.findOneAndUpdate({ tokenHash, revokedAt: null, expiresAt: { $gt: now } }, { $set: { revokedAt, revokedReason: "rotated", replacedByTokenHash } })` ensures at most one concurrent request can exchange a token; any replay of a revoked token revokes the entire `familyId` and writes `TOKEN_REFRESH_REUSE_DETECTED` to `AuditLogs`.
+  3. **Invitation-Only Onboarding (`SEC-01`):** Only Admins create invitations; tokens are SHA-256 hashed in MongoDB and consumed atomically via `findOneAndUpdate`. Initial admin is created via idempotent `bootstrapAdmin.js` CLI.
+  4. **Two-Layer RBAC (`RBAC-02`):** Route middleware checks role/capability (`authorize`, `authorizeCapability`), while `ownership.service.js` enforces record-level scope (`All`, `Team` via `Users.managerId`, `Assigned`, `Campaign`, `Own/assigned`) across single-record, bulk, and export paths.
+- **Common Interview Follow-ups:**
+  - _Why store SHA-256 hashes of refresh/invitation tokens instead of bcrypt?_ High-entropy 256-bit random tokens do not need slow key-stretching (unlike user passwords) and require fast O(1) unique-index lookup by `tokenHash`.
+  - _How do you prevent concurrent 401s on the frontend from triggering multiple rotations (and false reuse detection)?_ `client/src/services/api.js` shares a single in-flight `refreshPromise` across concurrent 401 responses.

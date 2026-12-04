@@ -38,3 +38,27 @@
 - **Status:** Completed
 - **Summary:** Added root workspace scripts (`test:server`, `test:client`, `build:client`, `build:demo`, `test:e2e`), installed `@playwright/test` and Chromium, configured `playwright.config.js` (`5173` & `5174`), implemented 3 E2E smoke tests (`e2e/dashboard.spec.js`, `e2e/demo-website.spec.js`), and created `.github/workflows/ci.yml` with least-privilege permissions and failure artifact upload. Verified full local CI sequence, YAML syntax, and 0 `npm audit` vulnerabilities.
 - **Authoritative References:** `AGENTS.md`, `MarketPulse_Technical_Design_Document (1).pdf` (Sections 4, 20, 23, 24), `MarketPulse Phase 0 Final Engineering Sign-off.pdf` (Section 15).
+
+## Phase 2: Authentication & Authorization
+
+### [2026-12-04] Tasks P2-01, P2-02, P2-03: Authentication, Session Rotation, CSRF & RBAC
+
+- **Status:** Completed
+- **Approved Decisions:** `SEC-01` (Invitation-based registration + idempotent admin CLI), `SEC-02` (15m HS256 JWT in HttpOnly cookie + CSRF), `SEC-03` (7d rotating opaque refresh token with SHA-256 storage & family reuse detection), `RBAC-02` (4 frozen roles + record-level ownership & team scope).
+- **Summary:**
+  - **P2-01:** Added `bcrypt`, `jsonwebtoken`, `roles.js` (`RBAC-02`), `User`, `RefreshToken`, `Invitation`, `AuditLog` models, `password.js`, `tokens.js`, `cookies.js`, Zod `env.js` JWT validation, and `bootstrapAdmin.js` CLI.
+  - **P2-02:** Implemented `authenticate`, `authorize`, `authorizeCapability`, `csrfProtection`, `validate`, `authRateLimiter`, `ownership.service.js`, `audit.service.js`, and `/api/v1/auth/*`, `/api/v1/users/*`, `/api/v1/audit-logs` endpoints.
+  - **P2-03:** Installed `react-router-dom`, implemented `AuthProvider`, `useAuth`, `usePermissions`, `ProtectedRoute`, `AuthLayout`, `DashboardLayout`, `LoginPage`, `AcceptInvitationPage`, `ProfilePage`, `UsersManagementPage`, `DashboardPage`, and Axios CSRF + concurrent 401 refresh interceptor.
+- **Verification:** 45/45 server tests, 12/12 client tests, 4/4 Playwright E2E tests, client/demo builds, ESLint, and Prettier checks all passed.
+
+### [2026-12-04] Phase 2 Remediation (`H-01`–`H-03`, `M-01`–`M-04`, `L-01`)
+
+- **Status:** Completed
+- **Summary:**
+  - `H-03`: Extracted `validateOrigin` in `server/src/middleware/csrf.js` and applied it to `POST /api/v1/auth/login` and `POST /api/v1/auth/invitations/accept`.
+  - `H-01`: Added `server/tests/integration/p2-db-integration.test.js` gated on `TEST_MONGODB_URI` (explicitly skipped when unset).
+  - `H-02` & `M-03`: Added Admin `managerId` selector for `sales_representative` users, copy-link button, and explicit empty states in `UsersManagementPage.jsx`.
+  - `M-04`: Added session-expired notice on `LoginPage.jsx` when refresh fails with expired/revoked codes.
+  - `M-01`: Aligned `ThemeProvider`, `ThemeToggle`, `themes.css`, and `globals.css` with `docs/DESIGN.md` (`System` / `Light` / `Dark` default `System`, monochromatic palette, restrained glassmorphism, `prefers-reduced-motion`).
+  - `M-02`: Expanded `client/tests/{api,ThemeProvider,AuthFlow}.test.jsx` and `e2e/dashboard.spec.js`.
+  - `L-01`: Verified `docs/DESIGN.md` inclusion and updated documentation.

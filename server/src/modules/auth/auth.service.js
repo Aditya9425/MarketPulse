@@ -1,0 +1,462 @@
+import crypto from "node:crypto";
+import { env } from "../../config/env.js";
+import { REFRESH_TOKEN_MAX_AGE_MS } from "../../config/cookies.js";
+import { ROLES } from "../../constants/roles.js";
+import ApiError from "../../utils/ApiError.js";
+import { hashPassword, verifyPassword } from "../../utils/password.js";
+import {
+  generateCsrfToken,
+  generateOpaqueToken,
+  hashOpaqueToken,
+  signAccessToken
+} from "../../utils/tokens.js";
+import User from "../users/user.model.js";
+import RefreshToken from "./refreshToken.model.js";
+import Invitation from "./invitation.model.js";
+import { recordAuditLog } from "../audit/audit.service.js";
+
+// Precomputed dummy bcrypt hash to keep login timing uniform when email does not exist
+const DUMMY_PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234";
+
+function sanitizeUser(user) {
+  return {
+    id: String(user._id),
+    firstName: user.firstName,
+    lastName: user.lastName,
+    email: user.email,
+    role: user.role,
+    managerId: user.managerId ? String(user.managerId) : null,
+    isActive: user.isActive,
+    emailVerifiedAt: user.emailVerifiedAt || null,
+    lastLoginAt: user.lastLoginAt || null
+  };
+}
+
+async function issueSessionTokens({ user, familyId = crypto.randomUUID(), req }) {
+  const rawRefreshToken = generateOpaqueToken(32);
+  const refreshTokenHash = hashOpaqueToken(rawRefreshToken);
+  const expiresAt = new Date(Date.now() + REFRESH_TOKEN_MAX_AGE_MS);
+
+  await RefreshToken.create({
+    userId: user._id,
+    tokenHash: refreshTokenHash,
+    familyId,
+    expiresAt,
+    userAgent: req?.get?.("user-agent")?.slice(0, 512) || "",
+    ipAddress: req?.ip || ""
+  });
+
+  const accessToken = signAccessToken({ userId: String(user._id), role: user.role });
+  const csrfToken = generateCsrfToken();
+
+  return { accessToken, rawRefreshToken, csrfToken };
+}
+
+/**
+ * Create a single-use, expiring user invitation (Admin only).
+ */
+export async function createInvitation({ email, role, managerId = null, actor, req }) {
+  const normalizedEmail = email.toLowerCase();
+
+  const existingUser = await User.findOne({ email: normalizedEmail }).lean();
+  if (existingUser) {
+    throw new ApiError(409, "EMAIL_IN_USE", "A user with this email already exists");
+  }
+
+  let resolvedManagerId = null;
+  if (managerId) {
+    const manager = await User.findById(managerId).select("_id role isActive").lean();
+    if (!manager || !manager.isActive || manager.role !== ROLES.SALES_MANAGER) {
+      throw new ApiError(
+        422,
+        "INVALID_MANAGER",
+        "Reporting manager must be an active Sales Manager"
+      );
+    }
+    resolvedManagerId = manager._id;
+  }
+
+  // Revoke any prior unused invitations for the same email
+  await Invitation.updateMany(
+    { email: normalizedEmail, usedAt: null, revokedAt: null },
+    { $set: { revokedAt: new Date() } }
+  );
+
+  const rawToken = generateOpaqueToken(32);
+  const tokenHash = hashOpaqueToken(rawToken);
+  const expiresAt = new Date(Date.now() + env.INVITATION_EXPIRES_HOURS * 60 * 60 * 1000);
+
+  const invitation = await Invitation.create({
+    email: normalizedEmail,
+    role,
+    managerId: resolvedManagerId,
+    tokenHash,
+    invitedBy: actor._id,
+    expiresAt
+  });
+
+  await recordAuditLog({
+    actorId: actor._id,
+    action: "USER_INVITED",
+    entityType: "Invitation",
+    entityId: invitation._id,
+    before: null,
+    after: {
+      email: invitation.email,
+      role: invitation.role,
+      managerId: invitation.managerId ? String(invitation.managerId) : null,
+      expiresAt: invitation.expiresAt
+    },
+    req
+  });
+
+  return {
+    invitation: {
+      id: String(invitation._id),
+      email: invitation.email,
+      role: invitation.role,
+      managerId: invitation.managerId ? String(invitation.managerId) : null,
+      expiresAt: invitation.expiresAt,
+      createdAt: invitation.createdAt
+    },
+    inviteToken: rawToken
+  };
+}
+
+/**
+ * List invitations for Admin management view.
+ */
+export async function listInvitations() {
+  const items = await Invitation.find({})
+    .sort({ createdAt: -1 })
+    .limit(50)
+    .select("-tokenHash")
+    .populate("invitedBy", "firstName lastName email")
+    .lean();
+
+  return items;
+}
+
+/**
+ * Revoke an unused invitation (Admin only).
+ */
+export async function revokeInvitation({ invitationId, actor, req }) {
+  const invitation = await Invitation.findOneAndUpdate(
+    { _id: invitationId, usedAt: null, revokedAt: null },
+    { $set: { revokedAt: new Date() } },
+    { new: true }
+  ).lean();
+
+  if (!invitation) {
+    throw new ApiError(404, "INVITATION_NOT_FOUND", "Active invitation not found");
+  }
+
+  await recordAuditLog({
+    actorId: actor._id,
+    action: "INVITATION_REVOKED",
+    entityType: "Invitation",
+    entityId: invitation._id,
+    before: { revokedAt: null },
+    after: { revokedAt: invitation.revokedAt, email: invitation.email },
+    req
+  });
+
+  return { id: String(invitation._id), revokedAt: invitation.revokedAt };
+}
+
+/**
+ * Validate an invitation token without consuming it (for UI prefill).
+ */
+export async function verifyInvitationToken(rawToken) {
+  const tokenHash = hashOpaqueToken(rawToken);
+  const invitation = await Invitation.findOne({
+    tokenHash,
+    usedAt: null,
+    revokedAt: null,
+    expiresAt: { $gt: new Date() }
+  })
+    .select("email role expiresAt")
+    .lean();
+
+  if (!invitation) {
+    throw new ApiError(
+      400,
+      "INVITATION_INVALID_OR_EXPIRED",
+      "Invitation is invalid or has expired"
+    );
+  }
+
+  return {
+    email: invitation.email,
+    role: invitation.role,
+    expiresAt: invitation.expiresAt
+  };
+}
+
+/**
+ * Atomically consume an invitation token, create the user, and issue session tokens.
+ */
+export async function acceptInvitation({ token, firstName, lastName, password, req }) {
+  const tokenHash = hashOpaqueToken(token);
+  const now = new Date();
+
+  const invitation = await Invitation.findOneAndUpdate(
+    {
+      tokenHash,
+      usedAt: null,
+      revokedAt: null,
+      expiresAt: { $gt: now }
+    },
+    { $set: { usedAt: now } },
+    { new: true }
+  ).lean();
+
+  if (!invitation) {
+    throw new ApiError(
+      400,
+      "INVITATION_INVALID_OR_EXPIRED",
+      "Invitation is invalid or has expired"
+    );
+  }
+
+  const existingUser = await User.findOne({ email: invitation.email }).lean();
+  if (existingUser) {
+    throw new ApiError(409, "EMAIL_IN_USE", "A user with this email already exists");
+  }
+
+  const passwordHash = await hashPassword(password);
+  const user = await User.create({
+    firstName,
+    lastName,
+    email: invitation.email,
+    passwordHash,
+    role: invitation.role,
+    managerId: invitation.managerId || null,
+    isActive: true,
+    emailVerifiedAt: now,
+    invitedBy: invitation.invitedBy,
+    lastLoginAt: now
+  });
+
+  const session = await issueSessionTokens({ user, req });
+
+  await recordAuditLog({
+    actorId: user._id,
+    action: "USER_REGISTERED",
+    entityType: "User",
+    entityId: user._id,
+    before: null,
+    after: {
+      email: user.email,
+      role: user.role,
+      invitedBy: String(invitation.invitedBy)
+    },
+    req
+  });
+
+  return {
+    user: sanitizeUser(user),
+    ...session
+  };
+}
+
+/**
+ * Authenticate a user with email and password.
+ */
+export async function loginUser({ email, password, req }) {
+  const normalizedEmail = email.toLowerCase();
+  const user = await User.findOne({ email: normalizedEmail }).select("+passwordHash");
+
+  const hashToCheck = user?.passwordHash || DUMMY_PASSWORD_HASH;
+  const passwordValid = await verifyPassword(password, hashToCheck);
+
+  if (!user || !passwordValid) {
+    await recordAuditLog({
+      actorId: user?._id || null,
+      action: "USER_LOGIN_FAILED",
+      entityType: "User",
+      entityId: user?._id || null,
+      before: null,
+      after: { email: normalizedEmail, reason: "invalid_credentials" },
+      req
+    });
+    throw new ApiError(401, "INVALID_CREDENTIALS", "Invalid email or password");
+  }
+
+  if (!user.isActive) {
+    await recordAuditLog({
+      actorId: user._id,
+      action: "USER_LOGIN_FAILED",
+      entityType: "User",
+      entityId: user._id,
+      before: null,
+      after: { email: normalizedEmail, reason: "account_inactive" },
+      req
+    });
+    throw new ApiError(403, "ACCOUNT_INACTIVE", "Account is deactivated");
+  }
+
+  user.lastLoginAt = new Date();
+  await user.save();
+
+  const session = await issueSessionTokens({ user, req });
+
+  await recordAuditLog({
+    actorId: user._id,
+    action: "USER_LOGIN_SUCCESS",
+    entityType: "User",
+    entityId: user._id,
+    before: null,
+    after: { email: user.email, role: user.role },
+    req
+  });
+
+  return {
+    user: sanitizeUser(user),
+    ...session
+  };
+}
+
+/**
+ * Atomically rotate a refresh token and detect token reuse across concurrent or replayed requests.
+ */
+export async function refreshSession({ rawRefreshToken, req }) {
+  if (!rawRefreshToken) {
+    throw new ApiError(401, "REFRESH_TOKEN_MISSING", "Refresh token is required");
+  }
+
+  const tokenHash = hashOpaqueToken(rawRefreshToken);
+  const newRawRefreshToken = generateOpaqueToken(32);
+  const newTokenHash = hashOpaqueToken(newRawRefreshToken);
+  const now = new Date();
+
+  const rotatedFrom = await RefreshToken.findOneAndUpdate(
+    {
+      tokenHash,
+      revokedAt: null,
+      expiresAt: { $gt: now }
+    },
+    {
+      $set: {
+        revokedAt: now,
+        revokedReason: "rotated",
+        replacedByTokenHash: newTokenHash
+      }
+    },
+    { new: false }
+  ).lean();
+
+  if (!rotatedFrom) {
+    const existing = await RefreshToken.findOne({ tokenHash }).lean();
+    if (existing && existing.revokedAt !== null) {
+      await RefreshToken.updateMany(
+        { familyId: existing.familyId, revokedAt: null },
+        { $set: { revokedAt: now, revokedReason: "reuse_detected" } }
+      );
+
+      await recordAuditLog({
+        actorId: existing.userId,
+        action: "TOKEN_REFRESH_REUSE_DETECTED",
+        entityType: "RefreshToken",
+        entityId: existing._id,
+        before: { familyId: existing.familyId, revokedReason: existing.revokedReason },
+        after: { familyRevoked: true },
+        req
+      });
+
+      throw new ApiError(
+        401,
+        "TOKEN_REUSE_DETECTED",
+        "Refresh token reuse detected; session family revoked"
+      );
+    }
+
+    throw new ApiError(401, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token");
+  }
+
+  const user = await User.findById(rotatedFrom.userId).lean();
+  if (!user || !user.isActive) {
+    await RefreshToken.updateMany(
+      { familyId: rotatedFrom.familyId, revokedAt: null },
+      { $set: { revokedAt: now, revokedReason: "user_deactivated" } }
+    );
+    throw new ApiError(403, "ACCOUNT_INACTIVE", "User account is inactive or unavailable");
+  }
+
+  await RefreshToken.create({
+    userId: user._id,
+    tokenHash: newTokenHash,
+    familyId: rotatedFrom.familyId,
+    expiresAt: new Date(now.getTime() + REFRESH_TOKEN_MAX_AGE_MS),
+    userAgent: req?.get?.("user-agent")?.slice(0, 512) || "",
+    ipAddress: req?.ip || ""
+  });
+
+  const accessToken = signAccessToken({ userId: String(user._id), role: user.role });
+  const csrfToken = generateCsrfToken();
+
+  return {
+    user: sanitizeUser(user),
+    accessToken,
+    rawRefreshToken: newRawRefreshToken,
+    csrfToken
+  };
+}
+
+/**
+ * Revoke the active refresh session on logout.
+ */
+export async function logoutUser({ rawRefreshToken, actor, req }) {
+  if (rawRefreshToken) {
+    const tokenHash = hashOpaqueToken(rawRefreshToken);
+    await RefreshToken.findOneAndUpdate(
+      { tokenHash, revokedAt: null },
+      { $set: { revokedAt: new Date(), revokedReason: "logout" } }
+    );
+  }
+
+  if (actor) {
+    await recordAuditLog({
+      actorId: actor._id,
+      action: "USER_LOGOUT",
+      entityType: "User",
+      entityId: actor._id,
+      before: null,
+      after: { loggedOut: true },
+      req
+    });
+  }
+}
+
+/**
+ * Change the authenticated user's password and revoke all active refresh sessions.
+ */
+export async function changePassword({ userId, currentPassword, newPassword, req }) {
+  const user = await User.findById(userId).select("+passwordHash");
+  if (!user || !user.isActive) {
+    throw new ApiError(403, "ACCOUNT_INACTIVE", "User account is inactive");
+  }
+
+  const valid = await verifyPassword(currentPassword, user.passwordHash);
+  if (!valid) {
+    throw new ApiError(401, "INVALID_CREDENTIALS", "Current password is incorrect");
+  }
+
+  user.passwordHash = await hashPassword(newPassword);
+  await user.save();
+
+  await RefreshToken.updateMany(
+    { userId: user._id, revokedAt: null },
+    { $set: { revokedAt: new Date(), revokedReason: "password_changed" } }
+  );
+
+  await recordAuditLog({
+    actorId: user._id,
+    action: "PASSWORD_CHANGED",
+    entityType: "User",
+    entityId: user._id,
+    before: null,
+    after: { sessionsRevoked: true },
+    req
+  });
+}
