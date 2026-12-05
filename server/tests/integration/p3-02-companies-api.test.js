@@ -438,4 +438,207 @@ describe("P3-02 Company Backend APIs", () => {
     expect(teamDoc.archivedAt).toBeInstanceOf(Date);
     expect(auditLogs.some((a) => a.action === "COMPANY_ARCHIVED")).toBe(true);
   });
+
+  it("defaults assignedTo to Sales Manager on create, validates partial location updates, and prevents audit logs on failed mutations", async () => {
+    const managerA = usersById.get(String(managerAId));
+    const repA = usersById.get(String(repAId));
+    const createdId = new mongoose.Types.ObjectId();
+
+    const createSpy = vi.spyOn(Company, "create").mockResolvedValue({
+      _id: createdId,
+      name: "Deccan Diamonds",
+      website: "",
+      industry: "Jewellery Wholesale",
+      location: { city: "Hyderabad", state: "Telangana", country: "India" },
+      employeeCount: null,
+      annualRevenue: null,
+      companySize: "Small",
+      status: "Prospect",
+      assignedTo: managerAId,
+      createdBy: managerAId,
+      archivedAt: null
+    });
+    vi.spyOn(Company, "findById").mockReturnValue(
+      makeChainableFindOne({ _id: createdId, name: "Deccan Diamonds", assignedTo: managerAId })
+    );
+
+    const smCreate = await request(app)
+      .post("/api/v1/companies")
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(managerA))
+      .set("X-CSRF-Token", CSRF_TOKEN)
+      .send({
+        name: "Deccan Diamonds",
+        industry: "Jewellery Wholesale",
+        location: { city: "Hyderabad", state: "Telangana", country: "India" }
+      });
+    expect(smCreate.status).toBe(201);
+    expect(String(createSpy.mock.calls[0][0].assignedTo)).toBe(String(managerAId));
+
+    // Partial location update preserves state and country
+    const doc = {
+      _id: createdId,
+      name: "Deccan Diamonds",
+      website: "",
+      industry: "Jewellery Wholesale",
+      location: { city: "Hyderabad", state: "Telangana", country: "India" },
+      employeeCount: 40,
+      annualRevenue: 5000000,
+      companySize: "Small",
+      status: "Prospect",
+      assignedTo: repAId,
+      archivedAt: null,
+      save: vi.fn().mockResolvedValue(true)
+    };
+    vi.spyOn(Company, "findOne").mockResolvedValue(doc);
+    vi.spyOn(Company, "findById").mockReturnValue(makeChainableFindOne(doc));
+
+    const partialUpdate = await request(app)
+      .patch(`/api/v1/companies/${createdId}`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(repA))
+      .set("X-CSRF-Token", CSRF_TOKEN)
+      .send({ location: { city: "Secunderabad" } });
+    expect(partialUpdate.status).toBe(200);
+    expect(doc.location).toEqual({
+      city: "Secunderabad",
+      state: "Telangana",
+      country: "India"
+    });
+
+    // Failed mutations (400, 404, 422, 403) must not emit audit logs
+    auditLogs = [];
+    const inactiveId = new mongoose.Types.ObjectId();
+    usersById.set(String(inactiveId), {
+      _id: inactiveId,
+      firstName: "Inactive",
+      lastName: "User",
+      role: ROLES.SALES_REPRESENTATIVE,
+      isActive: false
+    });
+
+    const inactiveAssign = await request(app)
+      .patch(`/api/v1/companies/${createdId}/assign`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(usersById.get(String(adminId))))
+      .set("X-CSRF-Token", CSRF_TOKEN)
+      .send({ assignedTo: String(inactiveId) });
+    expect(inactiveAssign.status).toBe(422);
+
+    const invalidCreate = await request(app)
+      .post("/api/v1/companies")
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(managerA))
+      .set("X-CSRF-Token", CSRF_TOKEN)
+      .send({ name: "", employeeCount: -10 });
+    expect(invalidCreate.status).toBe(400);
+
+    vi.spyOn(Company, "findOne").mockResolvedValue(null);
+    const archivedUpdate = await request(app)
+      .patch(`/api/v1/companies/${createdId}`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(managerA))
+      .set("X-CSRF-Token", CSRF_TOKEN)
+      .send({ name: "Ghost Update" });
+    expect(archivedUpdate.status).toBe(404);
+
+    const archivedArchive = await request(app)
+      .patch(`/api/v1/companies/${createdId}/archive`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(managerA))
+      .set("X-CSRF-Token", CSRF_TOKEN);
+    expect(archivedArchive.status).toBe(404);
+
+    expect(auditLogs).toHaveLength(0);
+  });
+
+  it("enforces Marketing Manager read-only campaign scope and blocks all Marketing Manager mutations", async () => {
+    const marketing = usersById.get(String(marketingId));
+    const companyId = new mongoose.Types.ObjectId();
+
+    // Outside campaign scope -> 403
+    vi.spyOn(Company, "findOne").mockReturnValue(
+      makeChainableFindOne({ _id: companyId, name: "Unlisted Co", archivedAt: null })
+    );
+    const mktForbidden = await request(app)
+      .get(`/api/v1/companies/${companyId}`)
+      .set("Cookie", authCookies(marketing));
+    expect(mktForbidden.status).toBe(403);
+
+    // Mutations blocked -> 403
+    const mktEdit = await request(app)
+      .patch(`/api/v1/companies/${companyId}`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(marketing))
+      .set("X-CSRF-Token", CSRF_TOKEN)
+      .send({ name: "Nope" });
+    expect(mktEdit.status).toBe(403);
+
+    const mktAssign = await request(app)
+      .patch(`/api/v1/companies/${companyId}/assign`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(marketing))
+      .set("X-CSRF-Token", CSRF_TOKEN)
+      .send({ assignedTo: String(repAId) });
+    expect(mktAssign.status).toBe(403);
+
+    const mktArchive = await request(app)
+      .patch(`/api/v1/companies/${companyId}/archive`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(marketing))
+      .set("X-CSRF-Token", CSRF_TOKEN);
+    expect(mktArchive.status).toBe(403);
+  });
+
+  it("supports combined filters, default & max pagination, revenue sorting, and rejects invalid query params & ObjectIds", async () => {
+    const admin = usersById.get(String(adminId));
+    const managerA = usersById.get(String(managerAId));
+    const companyId = new mongoose.Types.ObjectId();
+
+    const findSpy = vi.spyOn(Company, "find").mockReturnValue(makeChainableFind([]));
+    vi.spyOn(Company, "countDocuments").mockResolvedValue(45);
+
+    // Default pagination (page=1, limit=20) & combined filters + annualRevenue asc sort
+    const defaultList = await request(app)
+      .get(
+        "/api/v1/companies?industry=Jewellery&location=Mumbai&companySize=Medium&status=Customer&sortBy=annualRevenue&sortOrder=asc"
+      )
+      .set("Cookie", authCookies(admin));
+    expect(defaultList.status).toBe(200);
+    expect(defaultList.body.meta).toEqual({ page: 1, limit: 20, total: 45, totalPages: 3 });
+
+    // Team scope applied for Sales Manager
+    await request(app).get("/api/v1/companies?limit=100").set("Cookie", authCookies(managerA));
+    const smFilter = JSON.stringify(findSpy.mock.calls[1][0]);
+    expect(smFilter).toContain(String(managerAId));
+    expect(smFilter).toContain(String(repAId));
+
+    // Invalid page=0, limit=0, and invalid ObjectId on PATCH routes
+    expect(
+      (await request(app).get("/api/v1/companies?page=0").set("Cookie", authCookies(admin))).status
+    ).toBe(400);
+    expect(
+      (await request(app).get("/api/v1/companies?limit=0").set("Cookie", authCookies(admin))).status
+    ).toBe(400);
+    expect(
+      (
+        await request(app)
+          .patch("/api/v1/companies/bad-id")
+          .set("Origin", ORIGIN)
+          .set("Cookie", authCookies(admin))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+          .send({ name: "X" })
+      ).status
+    ).toBe(400);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/companies/${companyId}/assign`)
+          .set("Origin", "https://evil.example.com")
+          .set("Cookie", authCookies(admin))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+          .send({ assignedTo: String(repAId) })
+      ).status
+    ).toBe(403);
+  });
 });

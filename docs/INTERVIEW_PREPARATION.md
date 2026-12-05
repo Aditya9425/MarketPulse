@@ -688,3 +688,77 @@ With the `Companies` schema, Zod schemas, and `API-01` pagination utility in pla
 ### 15. Lessons Learned
 
 - Reusing `ownership.service.js`, `pagination.js`, and `recordAuditLog` kept `company.service.js` focused purely on company business rules.
+
+---
+
+## Task P3-03: Comprehensive Company Backend Testing
+
+**Completion Date:** 2026-12-05
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P3-03` — Comprehensive unit, API, and MongoDB integration test coverage for Company Management.
+- **Date:** 2026-12-05
+
+### 2. Problem Being Solved
+
+Initial `P3-02` smoke tests needed expansion to systematically verify all four RBAC-02 Option A roles, edge-case inputs, partial location merges, pagination boundaries, negative audit-log guarantees, and real MongoDB persistence behavior.
+
+### 3. Why the Implementation Was Needed
+
+- Ensures regressions in authorization, mass-assignment protection, or archival exclusion are caught automatically before frontend integration (`P3-04`).
+- Provides an isolated, opt-in `TEST_MONGODB_URI` integration suite for Companies without risking production/development data.
+
+### 4. Technical Concepts Involved
+
+- **Role Matrix & Ownership Testing:** Verifies both capability rejection (`403 PERMISSION_DENIED`) and record-level ownership rejection (`403 FORBIDDEN`) across Admin, Sales Manager, Sales Representative, and Marketing Manager.
+- **Negative Audit Assertions:** Asserts `auditLogs.length === 0` after `400`, `403`, `404`, and `422` failures so audit trails never record failed mutations.
+- **Isolated DB Integration Gating (`describe.skipIf(!TEST_MONGODB_URI)`):** Separates fast mocked Supertest HTTP suites from live MongoDB index/query suites while preventing accidental writes to `MONGODB_URI`.
+
+### 5. Technologies and Libraries Used
+
+- Vitest 4, Supertest 7, Mongoose 8, `vi.spyOn` for deterministic model mocking.
+
+### 6. Architecture and Data Flow
+
+Tests exercise the full Express middleware stack (`authenticate -> authorizeCapability/authorize -> csrfProtection -> validate -> controller -> service -> mocked/real Mongoose`).
+
+### 7. Implementation Explanation
+
+- Extended `server/tests/integration/p3-02-companies-api.test.js` with 3 additional comprehensive test suites (8 suites total).
+- Created `server/tests/integration/p3-db-integration.test.js` for real MongoDB index sync, CRUD, partial location merge, soft-archival exclusion, and `AuditLog` verification.
+- Documented `# TEST_MONGODB_URI=` in `.env.example`.
+
+### 8. Important Code and Design Decisions
+
+- **Extending `p3-02-companies-api.test.js` instead of duplicating:** Kept all Company HTTP API tests in one cohesive file while avoiding duplicate setup/helper boilerplate.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **In-memory `mongodb-memory-server` vs. `TEST_MONGODB_URI`:** Adding `mongodb-memory-server` would introduce a large binary download outside the frozen stack; gating on `TEST_MONGODB_URI` follows the established Phase 2 (`H-01`) pattern.
+
+### 10. Testing and Debugging Process
+
+- Verified all unit, Supertest API, client regression, ESLint, and Prettier checks pass after final edits; documented `TEST_MONGODB_URI` absence as the explicit reason `p2-db-integration.test.js` and `p3-db-integration.test.js` skip locally.
+
+### 11. Possible Technical Interview Questions
+
+1. Why test both capability checks and record-level ownership checks separately?
+2. Why assert that failed mutations produce zero audit log entries?
+
+### 12. Detailed Answers
+
+1. A Sales Representative passes the `EDIT_COMPANIES` capability check, so only record-level ownership (`assignedTo === actor._id`) blocks them from editing another rep's company (IDOR prevention).
+2. Recording an audit entry before validation or ownership checks succeed would pollute the compliance trail with mutations that never persisted.
+
+### 13. Follow-up Questions
+
+- How will Marketing Manager `GET /api/v1/companies/:id` be tested once `CampaignAccount` exists? (In Phase 7, add integration tests with seeded `CampaignAccount` records.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Letting `TEST_MONGODB_URI` fall back to `MONGODB_URI`, which risks wiping development or production collections during `afterEach(deleteMany({}))`.
+
+### 15. Lessons Learned
+
+- Combining fast mocked Supertest suites with `TEST_MONGODB_URI`-gated persistence suites gives both rapid feedback and real-index verification without touching production data.

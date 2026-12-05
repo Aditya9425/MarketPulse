@@ -94,3 +94,10 @@
   - Delivered all 6 endpoints (`POST /`, `GET /`, `GET /:id`, `PATCH /:id`, `PATCH /:id/assign`, `PATCH /:id/archive`) with `authenticate`, `authorizeCapability` / `authorize`, `csrfProtection`, `validate`, `validateObjectIdParam`, `ownership.service.js`, and `recordAuditLog` (`COMPANY_CREATED`, `COMPANY_UPDATED`, `COMPANY_ASSIGNED`, `COMPANY_ARCHIVED`).
   - Enforced `DB-01` (`archivedAt: null` filtering), `API-01` server-side pagination and allowlisted search/filter/sort, and `RBAC-02` Option A ownership/team scoping.
   - Updated `docs/API_DOCUMENTATION.md`, `docs/openapi.yaml`, and added focused Supertest tests in `server/tests/integration/p3-02-companies-api.test.js`.
+
+### [2026-12-05] Task P3-03: Comprehensive Company Backend Testing
+
+- **Status:** Completed
+- **Summary:**
+  - Extended `server/tests/integration/p3-02-companies-api.test.js` with comprehensive coverage across all 4 roles (`Admin`, `Sales Manager`, `Sales Representative`, `Marketing Manager`), partial `location` updates, Sales Manager `assignedTo` defaulting, inactive/invalid assignee rejection (`422`), mass-assignment/CSRF/Origin rejections, combined filters, default/max pagination (`limit=100`), invalid `page`/`limit`/ObjectIds, and negative audit-log assertions on failed mutations.
+  - Added `server/tests/integration/p3-db-integration.test.js` (gated on `TEST_MONGODB_URI`) and documented `# TEST_MONGODB_URI=` in `.env.example`. Real-DB suites remain skipped in local environments without `TEST_MONGODB_URI` or `mongod`.

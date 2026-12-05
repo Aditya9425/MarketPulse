@@ -162,7 +162,7 @@ npm run test:e2e
 - **Phase 0:** Planning, Architecture, Documentation & Engineering Sign-off — **Completed**
 - **Phase 1:** Foundation & Infrastructure Setup — **Completed** (`P1-01` through `P1-06` completed)
 - **Phase 2:** Authentication & Authorization (RBAC, CSRF, Audit Logs, Password Reset) — **Completed** (`P2-01` through `P2-05` completed)
-- **Phase 3:** Company Management — **In Progress** (`P3-01` & `P3-02` completed)
+- **Phase 3:** Company Management — **In Progress** (`P3-01`–`P3-03` completed)
 - **Phases 4–10:** Contacts/Leads, Demo Website/Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
 
 ## Known Limitations
