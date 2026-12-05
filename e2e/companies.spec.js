@@ -226,10 +226,26 @@ test.describe("MarketPulse Company Management E2E", () => {
     await page.getByRole("button", { name: /sign in/i }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
 
-    // 2. Open Companies
+    // 2. Open Companies & verify aligned single-row Actions + uniform filter control heights
     await page.getByRole("link", { name: /^companies$/i }).click();
     await expect(page).toHaveURL(/\/companies$/);
     await expect(page.getByText("Zaveri Heritage Jewels")).toBeVisible();
+
+    const viewBtn = page.getByRole("link", { name: /view zaveri heritage jewels/i });
+    const editBtn = page.getByRole("button", { name: /edit zaveri heritage jewels/i });
+    const archiveBtn = page.getByRole("button", { name: /archive zaveri heritage jewels/i });
+    const [viewBox, editBox, archiveBox] = await Promise.all([
+      viewBtn.boundingBox(),
+      editBtn.boundingBox(),
+      archiveBtn.boundingBox()
+    ]);
+    expect(Math.abs(viewBox.y - editBox.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(viewBox.y - archiveBox.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(viewBox.height - archiveBox.height)).toBeLessThanOrEqual(2);
+
+    const searchBox = await page.getByLabel(/^search$/i).boundingBox();
+    const statusBox = await page.getByLabel(/account status/i).boundingBox();
+    expect(Math.abs(searchBox.height - statusBox.height)).toBeLessThanOrEqual(2);
 
     // 3. Search and filter
     await page.getByLabel(/^search$/i).fill("Nonexistent");

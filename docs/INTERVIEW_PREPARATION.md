@@ -911,3 +911,72 @@ Phase 3 needed automated frontend component/workflow tests (RTL) and end-to-end 
 ### 15. Lessons Learned
 
 - Writing thorough RTL and E2E tests uncovers subtle prop mismatches and auth-redirect timing assumptions that manual happy-path checks can miss.
+
+---
+
+## Task P3-05.1: Companies UI Polish & Responsive Layout Fix
+
+**Completion Date:** 2026-12-05
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P3-05.1` — Fix Companies table Actions alignment, unify filter panel control heights, and harden responsive table/container behavior.
+- **Date:** 2026-12-05
+
+### 2. Problem Being Solved
+
+Row action buttons (`View`, `Edit`, `Archive`) wrapped onto multiple lines, `<select className="mp-select">` lacked a CSS definition in `globals.css`, and `.mp-dashboard-main` needed `min-width: 0` to prevent wide tables from pushing flex containers past the viewport.
+
+### 3. Why the Implementation Was Needed
+
+- Ensures consistent single-row action alignment, uniform `38px` (`2.375rem`) filter control heights across Light and Dark themes, and zero horizontal page overflow across Desktop, Tablet, and Mobile viewports.
+
+### 4. Technical Concepts Involved
+
+- **Flex Child Overflow Prevention (`min-width: 0`):** Flex items default to `min-width: auto`, allowing wide `.mp-table-wrap` descendants to expand `.mp-dashboard-main` beyond the viewport unless `min-width: 0` is set.
+- **Non-Wrapping Action Containers (`flex-wrap: nowrap` + `flex-shrink: 0`):** Guarantees `View`, `Edit`, and `Archive` stay horizontally aligned while `.mp-table-wrap` provides clean horizontal scrolling on narrow screens.
+
+### 5. Technologies and Libraries Used
+
+- CSS3 custom properties (`tokens.css`, `themes.css`, `globals.css`), React, Vitest/RTL, Playwright bounding-box assertions.
+
+### 6. Architecture and Data Flow
+
+Pure presentation/CSS refinement; zero changes to backend APIs, RBAC, or data models.
+
+### 7. Implementation Explanation
+
+- `client/src/styles/globals.css`: Styled `.mp-select`, unified `.mp-input`/`.mp-select`/`.mp-btn` heights, added `.mp-page-header`, `.mp-card-header`, `.mp-table-footer`, `.mp-badge-success`/`.mp-badge-warning`, `.mp-assign-row`, and `.mp-cell-truncate`.
+- `client/src/modules/companies/CompaniesPage.jsx` & `CompanyDetailsPage.jsx`: Applied `.mp-col-actions`, `.mp-row-actions`, `.mp-btn-sm`, `.mp-table-footer`, and `.mp-assign-row`.
+
+### 8. Important Code and Design Decisions
+
+- **Horizontal table scroll (`.mp-table-wrap`) over card transformation on mobile:** Preserves tabular scanning and column comparison while preventing page-level overflow.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Shrinking buttons vs. `min-width` + `flex-wrap: nowrap`:** Shrinking buttons harms touch/click accessibility; keeping standard `32px` (`.mp-btn-sm`) height with `flex-wrap: nowrap` keeps buttons accessible and aligned.
+
+### 10. Testing and Debugging Process
+
+- Added Playwright `boundingBox()` assertions verifying `View`, `Edit`, and `Archive` share the same `y` coordinate and `height` (`<= 2px` tolerance), and filter inputs/selects share the same height.
+
+### 11. Possible Technical Interview Questions
+
+1. Why does a flex child containing an `overflow-x: auto` table still cause page-level horizontal overflow if `min-width: 0` is omitted?
+
+### 12. Detailed Answers
+
+1. By default in CSS Flexbox, `min-width: auto` prevents a flex item from shrinking below its content's minimum intrinsic width. Setting `min-width: 0` allows the flex item to constrain to the viewport so the inner `.mp-table-wrap` scrolls instead of the whole page.
+
+### 13. Follow-up Questions
+
+- How would you handle tables with 10+ columns on mobile? (Combine `overflow-x: auto` with sticky first/action columns or a responsive card toggle if needed.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Using `.mp-select` in JSX without defining `.mp-select` in CSS, causing native OS select styling to clash with Dark mode.
+
+### 15. Lessons Learned
+
+- Centralizing shared utility classes (`.mp-select`, `.mp-page-header`, `.mp-row-actions`) in `globals.css` prevents subtle visual drift across modules.

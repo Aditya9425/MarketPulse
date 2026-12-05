@@ -120,3 +120,11 @@
   - Added Playwright E2E tests in `e2e/companies.spec.js` covering Admin end-to-end company lifecycle, Sales Rep role restrictions, Light/Dark theme switching, and Desktop/Tablet/Mobile responsive viewports.
   - Evaluated Sales Manager assignment UX: kept the ObjectId fallback in `P3-04` without altering `P3-02` contracts unapproved, and documented the proposed `GET /api/v1/companies/assignable-users` endpoint for user approval.
   - Verified all client (29/29), server (66/66, 4 skipped), E2E (6/6), lint, format, and production builds pass. Phase 3 is complete.
+
+### [2026-12-05] Task P3-05.1: Companies UI Polish & Responsive Layout Fix
+
+- **Status:** Completed
+- **Summary:**
+  - Fixed Actions column wrapping in `CompaniesPage.jsx` by adopting `.mp-col-actions`, `.mp-row-actions` (`flex-wrap: nowrap`), and uniform `.mp-btn.mp-btn-sm` + `.mp-btn-danger-subtle` styling.
+  - Added `.mp-select` matching `.mp-input` (`height: 2.375rem`), `.mp-page-header`, `.mp-card-header`, `.mp-table-footer`, `.mp-badge-success`/`.mp-badge-warning`, `.mp-cell-truncate`, `.mp-assign-row`, and `min-width: 0` on `.mp-dashboard-main` and `.mp-filter-grid .mp-field` in `client/src/styles/globals.css`.
+  - Updated `CompaniesPage.test.jsx` and `e2e/companies.spec.js` with bounding-box alignment assertions for Actions buttons and filter controls.

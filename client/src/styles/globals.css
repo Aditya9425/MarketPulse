@@ -147,8 +147,10 @@ textarea {
 
 .mp-dashboard-main {
   flex: 1;
+  min-width: 0;
+  width: 100%;
   padding: var(--space-6);
-  max-width: 1100px;
+  max-width: 1180px;
 }
 
 .mp-card {
@@ -210,13 +212,17 @@ textarea {
   font-weight: 500;
 }
 
-.mp-input {
+.mp-input,
+.mp-select {
   width: 100%;
-  padding: var(--space-2) var(--space-3);
+  height: 2.375rem;
+  padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
   background-color: var(--bg-primary);
   color: var(--text-primary);
+  font-size: 0.875rem;
+  line-height: 1.4;
 }
 
 .mp-input-compact {
@@ -230,12 +236,17 @@ textarea {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
+  height: 2.375rem;
+  padding: 0 var(--space-3);
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
   background-color: var(--bg-primary);
   color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
   cursor: pointer;
   transition:
     background-color var(--transition-fast),
@@ -271,12 +282,37 @@ textarea {
 .mp-badge {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   padding: 0.125rem 0.5rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-color);
   background-color: var(--bg-primary);
   font-size: 0.75rem;
   font-weight: 500;
+}
+
+.mp-badge-success {
+  border-color: rgba(22, 163, 74, 0.35);
+  background-color: rgba(22, 163, 74, 0.1);
+  color: #15803d;
+}
+
+.mp-badge-warning {
+  border-color: rgba(217, 119, 6, 0.35);
+  background-color: rgba(217, 119, 6, 0.1);
+  color: #b45309;
+}
+
+[data-theme="dark"] .mp-badge-success {
+  border-color: rgba(74, 222, 128, 0.35);
+  background-color: rgba(74, 222, 128, 0.12);
+  color: #86efac;
+}
+
+[data-theme="dark"] .mp-badge-warning {
+  border-color: rgba(251, 191, 36, 0.35);
+  background-color: rgba(251, 191, 36, 0.12);
+  color: #fcd34d;
 }
 
 .mp-capability-grid {
@@ -321,19 +357,27 @@ textarea {
   font-size: 0.9rem;
 }
 
-.mp-table th,
-.mp-table td {
-  text-align: left;
-  vertical-align: middle;
-  padding: 0.625rem 0.75rem;
-  border-bottom: 1px solid var(--border-color);
-}
-
-.mp-users-table th {
+.mp-table th {
   white-space: nowrap;
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-secondary);
+}
+
+.mp-table th,
+.mp-table td {
+  text-align: left;
+  vertical-align: middle;
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.mp-table th.mp-col-actions,
+.mp-table td.mp-col-actions {
+  text-align: right;
+  width: 1%;
+  min-width: 240px;
+  white-space: nowrap;
 }
 
 .mp-cell-nowrap {
@@ -664,10 +708,88 @@ textarea {
   }
 }
 
+.mp-page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.mp-page-subtitle {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+
+.mp-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.mp-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.mp-text-muted {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.mp-table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--border-color);
+}
+
+.mp-cell-company {
+  min-width: 190px;
+  max-width: 260px;
+}
+
+.mp-cell-meta {
+  min-width: 160px;
+  max-width: 220px;
+}
+
+.mp-cell-truncate {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .mp-filter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
   gap: var(--space-3);
+  align-items: end;
+}
+
+.mp-filter-grid .mp-field {
+  min-width: 0;
+}
+
+.mp-assign-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mp-assign-row .mp-select,
+.mp-assign-row .mp-input {
+  flex: 1;
+  min-width: 180px;
 }
 
 .mp-form-grid {

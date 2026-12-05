@@ -245,7 +245,7 @@ export function CompanyDetailsPage() {
                 Assign Sales Representative
               </label>
               {assignError && <ErrorState message={assignError} />}
-              <div className="mp-action-group">
+              <div className="mp-assign-row">
                 {canListUsers ? (
                   <select
                     id="detail-assign-select"

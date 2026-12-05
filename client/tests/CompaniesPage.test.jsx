@@ -109,6 +109,7 @@ describe("Companies Management Frontend (RTL)", () => {
     renderApp("/companies");
 
     expect(await screen.findByText(/loading companies/i)).toBeInTheDocument();
+    await waitFor(() => expect(listSpy).toHaveBeenCalledTimes(1));
 
     resolveFirst({
       companies: SAMPLE_COMPANIES,
@@ -117,6 +118,8 @@ describe("Companies Management Frontend (RTL)", () => {
 
     expect(await screen.findByText("Zaveri Heritage Jewels")).toBeInTheDocument();
     expect(screen.getByText("78 · High")).toBeInTheDocument();
+    expect(document.querySelector(".mp-row-actions")).toBeInTheDocument();
+    expect(document.querySelector("th.mp-col-actions")).toBeInTheDocument();
 
     // Trigger error on filter change, then retry into empty state
     await user.selectOptions(screen.getByLabelText(/account status/i), "Customer");

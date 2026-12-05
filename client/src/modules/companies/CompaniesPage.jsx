@@ -174,16 +174,14 @@ export function CompaniesPage() {
             <label className="mp-label" htmlFor="companies-search">
               Search
             </label>
-            <div className="mp-password-wrap">
-              <input
-                id="companies-search"
-                className="mp-input"
-                type="search"
-                placeholder="Name, industry, website, city..."
-                value={search}
-                onChange={handleFilterChange(setSearch)}
-              />
-            </div>
+            <input
+              id="companies-search"
+              className="mp-input"
+              type="search"
+              placeholder="Name, industry, website, city..."
+              value={search}
+              onChange={handleFilterChange(setSearch)}
+            />
           </div>
 
           <div className="mp-field">
@@ -317,42 +315,57 @@ export function CompaniesPage() {
                   <th>Status</th>
                   <th>Buying Intent</th>
                   <th>Assigned Rep</th>
-                  <th>Actions</th>
+                  <th className="mp-col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {companies.map((company) => (
                   <tr key={company._id}>
-                    <td>
-                      <Link to={`/companies/${company._id}`} className="mp-link">
+                    <td className="mp-cell-company">
+                      <Link
+                        to={`/companies/${company._id}`}
+                        className="mp-link mp-cell-truncate"
+                        style={{ display: "block" }}
+                        title={company.name}
+                      >
                         <strong>{company.name}</strong>
                       </Link>
                       {company.website && (
-                        <div className="mp-text-muted mp-text-sm">{company.website}</div>
+                        <div
+                          className="mp-text-muted mp-text-sm mp-cell-truncate"
+                          title={company.website}
+                        >
+                          {company.website}
+                        </div>
                       )}
                     </td>
-                    <td>
-                      <div>{company.industry || "—"}</div>
-                      <div className="mp-text-muted mp-text-sm">
+                    <td className="mp-cell-meta">
+                      <div className="mp-cell-truncate" title={company.industry || ""}>
+                        {company.industry || "—"}
+                      </div>
+                      <div
+                        className="mp-text-muted mp-text-sm mp-cell-truncate"
+                        title={formatLocation(company.location)}
+                      >
                         {formatLocation(company.location)}
                       </div>
                     </td>
-                    <td>{company.companySize || "—"}</td>
-                    <td>
+                    <td className="mp-cell-nowrap">{company.companySize || "—"}</td>
+                    <td className="mp-cell-nowrap">
                       <span className="mp-badge">{company.status}</span>
                     </td>
-                    <td>
+                    <td className="mp-cell-nowrap">
                       <IntentBadge
                         score={company.intentScore}
                         classification={company.intentClassification}
                       />
                     </td>
-                    <td>{formatRep(company.assignedTo)}</td>
-                    <td>
-                      <div className="mp-action-group">
+                    <td className="mp-cell-nowrap">{formatRep(company.assignedTo)}</td>
+                    <td className="mp-col-actions">
+                      <div className="mp-row-actions">
                         <Link
                           to={`/companies/${company._id}`}
-                          className="mp-btn"
+                          className="mp-btn mp-btn-sm"
                           aria-label={`View ${company.name}`}
                         >
                           <Eye size={14} aria-hidden="true" />
@@ -362,7 +375,7 @@ export function CompaniesPage() {
                         {canEdit && (
                           <button
                             type="button"
-                            className="mp-btn"
+                            className="mp-btn mp-btn-sm"
                             onClick={() => setModalState({ open: true, mode: "edit", company })}
                             aria-label={`Edit ${company.name}`}
                           >
@@ -374,7 +387,7 @@ export function CompaniesPage() {
                         {canArchive && (
                           <button
                             type="button"
-                            className="mp-btn"
+                            className="mp-btn mp-btn-sm mp-btn-danger-subtle"
                             disabled={archivingId === company._id}
                             onClick={() => handleArchive(company)}
                             aria-label={`Archive ${company.name}`}
@@ -391,10 +404,7 @@ export function CompaniesPage() {
             </table>
           </div>
 
-          <div
-            className="mp-table-header-row"
-            style={{ marginTop: "var(--space-4)", marginBottom: 0 }}
-          >
+          <div className="mp-table-footer">
             <span className="mp-text-muted">
               Page {meta.page} of {meta.totalPages} · {meta.total} total
             </span>
