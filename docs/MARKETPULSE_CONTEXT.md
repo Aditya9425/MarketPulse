@@ -94,31 +94,41 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
 
 ## E. Development Progress
 
-| Phase           | Objective                                                                                                     | Tasks & IDs                                                                                                                                                                                                         | Key Commits                                                                            | Completion Status                                                                 |
-| :-------------- | :------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------- |
-| **Phase 0**     | Requirements, architecture, DB, security, API, testing sign-off                                               | PRD v1.1, TDD, Phase 0 Sign-off                                                                                                                                                                                     | `8482721` (docs committed)                                                             | **COMPLETED** _(Section 17 `Proposed` items await explicit approval per phase)_   |
-| **Phase 1**     | Foundation & Infrastructure Setup                                                                             | `P1-01` Root/Git/Lint/Docs; `P1-02` Server & Health; `P1-03` Client & Theme; `P1-04` Demo Website Shell; `P1-04.1` Zod/Vitest Security Fix; `P1-05` CI & Playwright; `P1-06` Live Atlas `/marketpulse` Verification | `8482721`, `a31f395`, `0a211cf`, `15de225`, `bf5fa33`, `5bffca2`, `4881646`, `97b12e6` | **COMPLETED** _(locally verified; hosted CI run unverified on private repo)_      |
-| **Phase 2**     | Authentication & RBAC                                                                                         | `P2-01` Models/Utils/CLI; `P2-02` Auth APIs/CSRF/RBAC/Audit; `P2-03` Frontend Auth/Router/Users UI; `P2-04` Audit Logs UI; `P2-05` Admin Password Reset                                                             | `7917731` + uncommitted `P2-04`/`P2-05`                                                | **COMPLETED** (`SEC-01..03`, `RBAC-02` approved; live `TEST_MONGODB_URI` pending) |
-| **Phases 3–10** | Companies, Contacts/Leads, Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification | —                                                                                                                                                                                                                   | —                                                                                      | **NOT STARTED**                                                                   |
+| Phase           | Objective                                                                                          | Tasks & IDs                                                                                                                                                                                                         | Key Commits                                                                            | Completion Status                                                                 |
+| :-------------- | :------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------- |
+| **Phase 0**     | Requirements, architecture, DB, security, API, testing sign-off                                    | PRD v1.1, TDD, Phase 0 Sign-off                                                                                                                                                                                     | `8482721` (docs committed)                                                             | **COMPLETED** _(Section 17 `Proposed` items await explicit approval per phase)_   |
+| **Phase 1**     | Foundation & Infrastructure Setup                                                                  | `P1-01` Root/Git/Lint/Docs; `P1-02` Server & Health; `P1-03` Client & Theme; `P1-04` Demo Website Shell; `P1-04.1` Zod/Vitest Security Fix; `P1-05` CI & Playwright; `P1-06` Live Atlas `/marketpulse` Verification | `8482721`, `a31f395`, `0a211cf`, `15de225`, `bf5fa33`, `5bffca2`, `4881646`, `97b12e6` | **COMPLETED** _(locally verified; hosted CI run unverified on private repo)_      |
+| **Phase 2**     | Authentication & RBAC                                                                              | `P2-01` Models/Utils/CLI; `P2-02` Auth APIs/CSRF/RBAC/Audit; `P2-03` Frontend Auth/Router/Users UI; `P2-04` Audit Logs UI; `P2-05` Admin Password Reset                                                             | `7917731`, `1fb49e2`                                                                   | **COMPLETED** (`SEC-01..03`, `RBAC-02` approved; live `TEST_MONGODB_URI` pending) |
+| **Phase 3**     | Company Management                                                                                 | `P3-01` Schema/Validation/Pagination; `P3-02` Company APIs/RBAC/OpenAPI; `P3-03` Backend Tests; `P3-04` Companies UI; `P3-05` RTL/E2E/Polish/Archived/Restore                                                       | `95773e4`, `c974c2f`, `09d8b2c`, `605f884`, `74a5cba`, `448f1d0`, `9e79e69`, `bad3edd` | **COMPLETED** (`DB-01` + V1 Restore, `API-01`, `RBAC-02` Option A approved)       |
+| **Phases 4–10** | Contacts/Leads, Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification | —                                                                                                                                                                                                                   | —                                                                                      | **NOT STARTED**                                                                   |
 
 ---
 
 ## F. Current Project State
 
-- **Current Phase:** **Phase 3 Complete** (`P3-01`–`P3-05` completed) -> Ready for Phase 4 (Contacts & Leads).
-- **Current / Latest Completed Task:** `P3-05` Frontend Testing, Playwright E2E & Phase 3 Finalization (completed 2026-12-05).
-- **Latest Git Commit:** `204b4c5` (`docs(context): create persistent project context and handover document`) on `main` (pushed to `origin/main` along with `97b12e6`).
-- **Branch & Remote State:** `main` is synced with `origin/main` (`4881646..204b4c5`). Working tree is clean (`.env` is ignored).
-- **Latest Verified Local Checks:**
-  - `npm run test:server`: **16/16 passed** (`vitest v4.1.12`)
-  - `npm run test:client`: **8/8 passed** (`vitest v4.1.12`, verified at `4881646`)
-  - `npm run test:e2e`: **3/3 passed** (Chromium, verified at `4881646`)
-  - `npm run build:client` & `npm run build:demo`: **Passed** (verified at `4881646`)
-  - `npm run lint` & `npm run format:check`: **Passed** (verified at `97b12e6`)
-  - `npm audit`: **0 vulnerabilities** (verified at `4881646`)
+- **Current Phase:** **Phase 3 Complete** (`P3-01`–`P3-05.3` completed) -> Ready for Phase 4 (Contacts & Leads).
+- **Current / Latest Completed Task:** `P3-05.3` Unarchive / Restore Company (`PATCH /api/v1/companies/:id/restore`, completed 2026-12-05).
+- **Latest Git Commit:** `bad3edd` (`feat(companies): implement Unarchive / Restore company endpoint and UI`) on `main`.
+- **Phase 3 Company API Endpoints (`/api/v1/companies`):**
+  1. `POST /api/v1/companies` (Create; Admin/Sales Manager)
+  2. `GET /api/v1/companies` (List with `archived=true|false`, search, filters, allowlisted sort, `API-01` pagination)
+  3. `GET /api/v1/companies/:id` (Details with `includeArchived=true|false`)
+  4. `PATCH /api/v1/companies/:id` (Edit; Admin/team Sales Manager/assigned Sales Rep)
+  5. `PATCH /api/v1/companies/:id/assign` (Assign; Admin/team Sales Manager)
+  6. `PATCH /api/v1/companies/:id/archive` (Soft-archive via `archivedAt`; Admin/team Sales Manager)
+  7. `PATCH /api/v1/companies/:id/restore` (Restore `archivedAt = null`; Admin/team Sales Manager)
+- **Latest Verified Local Checks (at `bad3edd`):**
+  - `npm run test:server`: **68 passed**, **4 skipped** (`p2-db-integration.test.js` [3] and `p3-db-integration.test.js` [1] skipped because `TEST_MONGODB_URI` is unset)
+  - `npm run test:client`: **31 passed** (`vitest v4.1.12`, 5 files)
+  - `npm run test:e2e`: **6 passed** (Playwright Chromium: `companies.spec.js`, `dashboard.spec.js`, `demo-website.spec.js`)
+  - `npm run build:client` & `npm run build:demo`: **Both passed**
+  - `npm run lint` & `npm run format:check`: **Both passed**
+- **Remaining Deferred Items:**
+  1. Four real MongoDB integration tests (`p2-db-integration.test.js`, `p3-db-integration.test.js`) awaiting isolated `TEST_MONGODB_URI`.
+  2. Marketing Manager positive campaign-scoped `200` company tests awaiting Phase 7 (`CampaignAccount`).
+  3. Optional Sales Manager `GET /api/v1/companies/assignable-users` dropdown (currently uses ObjectId input fallback).
 - **CI Status:** Local CI sequence passed; **hosted GitHub Actions run could not be verified from this environment** (private repo returned HTTP `404` to unauthenticated GitHub API; `gh` CLI not installed — check `https://github.com/Aditya9425/MarketPulse/actions` directly).
 - **Database Connectivity Status:** **Verified live** under `/usr/local/bin/node` (`v24.23.0`) on `PORT=5001` against `marketpulse-cluster.ndaxzc3.mongodb.net`, database `marketpulse` (`GET /api/v1/health` returned HTTP `200`, `database: "connected"`).
-- **Active Background Process Note:** Frontend Vite dev server (`@marketpulse/client`, port `5173`) was started as a daemon during the previous chat session.
 
 ---
 
@@ -134,7 +144,7 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
 | **SEC-01**                                                                       | Invitation-based registration (Admin-only invites; no public `/register`) + CLI admin bootstrap                               | Internal B2B app security vs. PRD public `/register`              | **APPROVED**                       | Phase 2     | Public `/register` disabled; `Invitations` + `bootstrapAdmin.js` |
 | **SEC-02 / SEC-03**                                                              | 15m JWT access token + 7d rotating refresh token with reuse detection in HTTP-only cookies                                    | Session security baseline                                         | **APPROVED**                       | Phase 2     | Enforced in `auth.service.js`, `cookies.js`, `api.js`            |
 | **RBAC-02**                                                                      | Complete operation-level permission & ownership matrix (Option A: split `CREATE_COMPANIES`/`EDIT_COMPANIES`; team archive)    | Object-level authorization enforcement                            | **APPROVED**                       | Phase 2 / 3 | Enforced in `roles.js` + `ownership.service.js`                  |
-| **DB-01**                                                                        | Archive-first deletion via `archivedAt` (no hard delete of companies)                                                         | Preserves historical CRM/activity/audit integrity                 | **APPROVED**                       | Phase 3+    | Excluded from normal listings & analytics                        |
+| **DB-01**                                                                        | Archive-first deletion via `archivedAt` + approved V1 `PATCH /companies/:id/restore` (Admin & team-scoped Sales Manager)      | Preserves historical CRM/activity/audit integrity                 | **APPROVED**                       | Phase 3+    | Excluded from normal listings & analytics until restored         |
 | **API-01**                                                                       | Pagination defaults (`page=1`, `limit=20`, `maxLimit=100`, `{ page, limit, total, totalPages }`) + allowlisted filter/sort    | Consistent, bounded server-side pagination                        | **APPROVED**                       | Phase 3+    | Enforced in `server/src/utils/pagination.js`                     |
 | **LEAD-01 / SCORE-01 / TASK-01..02 / CAMP-01 / ANA-01..02 / OPS-01..02 / QA-01** | Lead transitions, 24h repeat-visit window, task reminders, campaign target count/attribution, analytics, backups, p95 targets | Phase 0 Sign-off Section 17 items                                 | **PROPOSED / NEEDS CLARIFICATION** | Phases 4–10 | Must be approved before each governing phase                     |
 
