@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, ArrowLeft, Pencil, RotateCcw, UserCheck } from "lucide-react";
+import { Archive, ArrowLeft, Pencil, Plus, RotateCcw, UserCheck } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog.jsx";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
@@ -7,6 +7,11 @@ import { LoadingState } from "../../components/common/LoadingState.jsx";
 import { usePermissions } from "../../hooks/usePermissions.js";
 import { normalizeApiError } from "../../services/api.js";
 import { CAPABILITIES, ROLES } from "../../utils/roles.js";
+import { ContactFormModal } from "../contacts/ContactFormModal.jsx";
+import { listContacts } from "../contacts/contacts.service.js";
+import { LeadFormModal } from "../leads/LeadFormModal.jsx";
+import { LeadStatusBadge } from "../leads/LeadStatusBadge.jsx";
+import { listLeads } from "../leads/leads.service.js";
 import { listUsers } from "../users/users.service.js";
 import {
   archiveCompany,
@@ -48,11 +53,23 @@ export function CompanyDetailsPage() {
   const canAssign = can(CAPABILITIES.ASSIGN_COMPANIES);
   const canArchive = can(CAPABILITIES.ARCHIVE_COMPANIES);
   const canListUsers = can(CAPABILITIES.MANAGE_USERS);
+  const canViewContacts = can(CAPABILITIES.VIEW_CONTACTS);
+  const canManageContacts = can(CAPABILITIES.MANAGE_CONTACTS);
+  const canViewLeads = can(CAPABILITIES.VIEW_LEADS);
+  const canManageLeads = can(CAPABILITIES.CREATE_UPDATE_LEADS);
 
   const [company, setCompany] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [banner, setBanner] = useState("");
+
+  const [associatedContacts, setAssociatedContacts] = useState([]);
+  const [contactsLoading, setContactsLoading] = useState(false);
+  const [contactModalOpen, setContactModalOpen] = useState(false);
+
+  const [associatedLeads, setAssociatedLeads] = useState([]);
+  const [leadsLoading, setLeadsLoading] = useState(false);
+  const [leadModalOpen, setLeadModalOpen] = useState(false);
 
   const [editOpen, setEditOpen] = useState(false);
   const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
@@ -82,6 +99,37 @@ export function CompanyDetailsPage() {
   useEffect(() => {
     fetchCompany();
   }, [fetchCompany]);
+
+  const fetchAssociatedContacts = useCallback(async () => {
+    if (!canViewContacts) return;
+    setContactsLoading(true);
+    try {
+      const { contacts } = await listContacts({ companyId: id, archived: "false", limit: 10 });
+      setAssociatedContacts(contacts);
+    } catch {
+      setAssociatedContacts([]);
+    } finally {
+      setContactsLoading(false);
+    }
+  }, [id, canViewContacts]);
+
+  const fetchAssociatedLeads = useCallback(async () => {
+    if (!canViewLeads) return;
+    setLeadsLoading(true);
+    try {
+      const { leads } = await listLeads({ companyId: id, archived: "false", limit: 10 });
+      setAssociatedLeads(leads);
+    } catch {
+      setAssociatedLeads([]);
+    } finally {
+      setLeadsLoading(false);
+    }
+  }, [id, canViewLeads]);
+
+  useEffect(() => {
+    fetchAssociatedContacts();
+    fetchAssociatedLeads();
+  }, [fetchAssociatedContacts, fetchAssociatedLeads]);
 
   useEffect(() => {
     if (!canAssign || !canListUsers) return;
@@ -336,17 +384,100 @@ export function CompanyDetailsPage() {
 
       <div className="mp-detail-grid">
         <section className="mp-card" aria-label="Associated contacts">
-          <h3 className="mp-card-title">Associated Contacts</h3>
-          <p className="mp-text-muted">
-            No contacts yet. Contact management will be integrated in Phase 4.
-          </p>
+          <div className="mp-card-header">
+            <h3 className="mp-card-title">Associated Contacts ({associatedContacts.length})</h3>
+            {canManageContacts && !company.archivedAt && (
+              <button
+                type="button"
+                className="mp-btn mp-btn-sm mp-btn-primary"
+                onClick={() => setContactModalOpen(true)}
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span>Add Contact</span>
+              </button>
+            )}
+          </div>
+          {!canViewContacts && (
+            <p className="mp-text-muted">You do not have permission to view contacts.</p>
+          )}
+          {canViewContacts && contactsLoading && <LoadingState message="Loading contacts..." />}
+          {canViewContacts && !contactsLoading && associatedContacts.length === 0 && (
+            <p className="mp-text-muted">No contacts associated with this company yet.</p>
+          )}
+          {canViewContacts && !contactsLoading && associatedContacts.length > 0 && (
+            <ul
+              className="mp-stack"
+              style={{ marginTop: "var(--space-2)", paddingLeft: 0, listStyle: "none" }}
+            >
+              {associatedContacts.map((c) => (
+                <li
+                  key={c._id}
+                  style={{
+                    paddingTop: "var(--space-2)",
+                    borderTop: "1px solid var(--border-color)"
+                  }}
+                >
+                  <strong>
+                    {c.firstName} {c.lastName}
+                  </strong>
+                  {c.designation ? ` — ${c.designation}` : ""}
+                  <p className="mp-text-muted mp-text-sm">
+                    {c.email}
+                    {c.phone ? ` • ${c.phone}` : ""}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="mp-card" aria-label="Associated leads">
-          <h3 className="mp-card-title">Associated Leads</h3>
-          <p className="mp-text-muted">
-            No leads yet. Lead management will be integrated in Phase 4.
-          </p>
+          <div className="mp-card-header">
+            <h3 className="mp-card-title">Associated Leads ({associatedLeads.length})</h3>
+            {canManageLeads && !company.archivedAt && (
+              <button
+                type="button"
+                className="mp-btn mp-btn-sm mp-btn-primary"
+                onClick={() => setLeadModalOpen(true)}
+              >
+                <Plus size={14} aria-hidden="true" />
+                <span>Add Lead</span>
+              </button>
+            )}
+          </div>
+          {!canViewLeads && (
+            <p className="mp-text-muted">You do not have permission to view leads.</p>
+          )}
+          {canViewLeads && leadsLoading && <LoadingState message="Loading leads..." />}
+          {canViewLeads && !leadsLoading && associatedLeads.length === 0 && (
+            <p className="mp-text-muted">No leads associated with this company yet.</p>
+          )}
+          {canViewLeads && !leadsLoading && associatedLeads.length > 0 && (
+            <ul
+              className="mp-stack"
+              style={{ marginTop: "var(--space-2)", paddingLeft: 0, listStyle: "none" }}
+            >
+              {associatedLeads.map((leadItem) => (
+                <li
+                  key={leadItem._id}
+                  style={{
+                    paddingTop: "var(--space-2)",
+                    borderTop: "1px solid var(--border-color)"
+                  }}
+                >
+                  <div className="mp-row-actions">
+                    <Link className="mp-link" to={`/leads/${leadItem._id}`}>
+                      <strong>{leadItem.title}</strong>
+                    </Link>
+                    <LeadStatusBadge status={leadItem.status} />
+                  </div>
+                  <p className="mp-text-muted mp-text-sm">
+                    Est. ₹{Number(leadItem.estimatedValue || 0).toLocaleString()}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
 
         <section className="mp-card" aria-label="Activity timeline">
@@ -380,6 +511,32 @@ export function CompanyDetailsPage() {
           setEditOpen(false);
           setCompany(updated);
           setBanner("Company profile updated.");
+        }}
+      />
+
+      <ContactFormModal
+        isOpen={contactModalOpen}
+        mode="create"
+        defaultCompanyId={id}
+        lockCompany
+        onClose={() => setContactModalOpen(false)}
+        onSaved={(saved) => {
+          setContactModalOpen(false);
+          setBanner(`Added contact "${saved.firstName} ${saved.lastName}".`);
+          fetchAssociatedContacts();
+        }}
+      />
+
+      <LeadFormModal
+        isOpen={leadModalOpen}
+        mode="create"
+        defaultCompanyId={id}
+        lockCompany
+        onClose={() => setLeadModalOpen(false)}
+        onSaved={(saved) => {
+          setLeadModalOpen(false);
+          setBanner(`Created lead "${saved.title}".`);
+          fetchAssociatedLeads();
         }}
       />
 

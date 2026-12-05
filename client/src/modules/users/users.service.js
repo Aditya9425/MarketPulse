@@ -1,5 +1,10 @@
 import api from "../../services/api.js";
 
+export async function listAssignableUsers() {
+  const response = await api.get("/users/assignable");
+  return response.data.data.users;
+}
+
 export async function listUsers(params = {}) {
   const response = await api.get("/users", { params });
   return {

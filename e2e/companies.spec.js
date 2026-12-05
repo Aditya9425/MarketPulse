@@ -218,6 +218,30 @@ async function setupCompanyApiMocks(page, initialRoleUser = ADMIN_USER, startAut
     return route.continue();
   });
 
+  await page.route("**/api/v1/contacts*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: true,
+        data: { contacts: [] },
+        meta: { page: 1, limit: 10, total: 0, totalPages: 1 }
+      })
+    })
+  );
+
+  await page.route("**/api/v1/leads*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: true,
+        data: { leads: [] },
+        meta: { page: 1, limit: 10, total: 0, totalPages: 1 }
+      })
+    })
+  );
+
   return {
     setUser(user) {
       currentUser = user;

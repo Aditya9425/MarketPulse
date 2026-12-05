@@ -1,9 +1,11 @@
 import {
   Building2,
+  Contact,
   FileText,
   LayoutDashboard,
   LogOut,
   ShieldCheck,
+  TrendingUp,
   UserCircle,
   Users
 } from "lucide-react";
@@ -30,6 +32,18 @@ export function DashboardLayout() {
       label: "Companies",
       icon: Building2,
       visible: can(CAPABILITIES.VIEW_COMPANIES)
+    },
+    {
+      to: "/contacts",
+      label: "Contacts",
+      icon: Contact,
+      visible: can(CAPABILITIES.VIEW_CONTACTS)
+    },
+    {
+      to: "/leads",
+      label: "Leads",
+      icon: TrendingUp,
+      visible: can(CAPABILITIES.VIEW_LEADS)
     },
     {
       to: "/users",
