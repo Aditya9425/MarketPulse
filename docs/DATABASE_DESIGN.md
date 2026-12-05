@@ -1,7 +1,7 @@
-# MarketPulse — Database Design (Phase 2 Baseline)
+# MarketPulse — Database Design
 
 > **Database:** MongoDB Atlas (`marketpulse`) via Mongoose ODM
-> **Status:** Phase 2 Collections (`Users`, `RefreshTokens`, `Invitations`, `AuditLogs`) & Phase 3 `Companies` Schema Implemented; Phases 4–9 Collections Planned per TDD Section 7.
+> **Status:** Phase 2 (`Users`, `RefreshTokens`, `Invitations`, `AuditLogs`), Phase 3 (`Companies`), and Phase 4 (`Contacts`, `Leads`) Schemas Implemented; Phases 5–9 Collections Planned per TDD Section 7.
 
 ---
 
@@ -14,6 +14,10 @@ erDiagram
   USERS ||--o{ AUDIT_LOGS : "actorId"
   USERS ||--o{ USERS : "managerId (Team)"
   USERS ||--o{ COMPANIES : "assignedTo / createdBy"
+  COMPANIES ||--o{ CONTACTS : "companyId"
+  COMPANIES ||--o{ LEADS : "companyId"
+  CONTACTS ||--o{ LEADS : "contactId (optional)"
+  USERS ||--o{ LEADS : "assignedTo / createdBy"
 ```
 
 ---
@@ -102,3 +106,89 @@ Append-only security and administrative audit trail (`actorId`, `action`, `entit
 | `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                                           |
 
 **Indexes:** `{ name: 1 }`, `{ industry: 1 }`, `{ "location.city": 1, "location.state": 1, "location.country": 1 }`, `{ status: 1 }`, `{ companySize: 1 }`, `{ intentScore: -1 }`, `{ assignedTo: 1 }`, `{ archivedAt: 1, status: 1 }`.
+
+---
+
+## 4. Implemented Collections (Phase 4)
+
+### 4.1 `Contacts` (`server/src/modules/contacts/contact.model.js`)
+
+| Field                    | Type       | Required | Constraints / Notes                              |
+| :----------------------- | :--------- | :------- | :----------------------------------------------- |
+| `_id`                    | `ObjectId` | Yes      | Primary key                                      |
+| `firstName`              | `String`   | Yes      | Trimmed, 1–60 chars                              |
+| `lastName`               | `String`   | Yes      | Trimmed, 1–60 chars                              |
+| `email`                  | `String`   | Yes      | Trimmed, lowercase, max 254 chars                |
+| `phone`                  | `String`   | No       | Trimmed, max 30 chars, default `""`              |
+| `designation`            | `String`   | No       | Trimmed, max 100 chars, default `""`             |
+| `companyId`              | `ObjectId` | Yes      | Ref `Companies` (must exist and not be archived) |
+| `createdBy`              | `ObjectId` | Yes      | Ref `Users`                                      |
+| `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`) |
+| `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                              |
+
+**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ email: 1 }`, `{ firstName: 1, lastName: 1 }`, `{ archivedAt: 1, createdAt: -1 }`.
+
+### 4.2 `Leads` (`server/src/modules/leads/lead.model.js`)
+
+| Field                    | Type       | Required | Constraints / Notes                                                                                               |
+| :----------------------- | :--------- | :------- | :---------------------------------------------------------------------------------------------------------------- |
+| `_id`                    | `ObjectId` | Yes      | Primary key                                                                                                       |
+| `title`                  | `String`   | Yes      | Trimmed, 1–150 chars                                                                                              |
+| `companyId`              | `ObjectId` | Yes      | Ref `Companies` (must exist and not be archived)                                                                  |
+| `contactId`              | `ObjectId` | No       | Ref `Contacts`, default `null` (must belong to same `companyId`)                                                  |
+| `assignedTo`             | `ObjectId` | Yes      | Ref `Users` (active `admin`, `sales_manager`, or `sales_representative`)                                          |
+| `status`                 | `String`   | Yes      | Enum (`LEAD-01`): `New`, `Contacted`, `Qualified`, `Proposal`, `Negotiation`, `Converted`, `Lost` (default `New`) |
+| `estimatedValue`         | `Number`   | No       | `min: 0`, default `0`                                                                                             |
+| `currency`               | `String`   | No       | Trimmed, uppercase, max 10 chars, default `"INR"`                                                                 |
+| `nextFollowUpAt`         | `Date`     | No       | Default `null`; optional follow-up date (full Tasks deferred to Phase 9)                                          |
+| `notes`                  | `Array`    | No       | Subdocuments `{ _id, text (1–2000), createdBy (Ref `Users`), createdAt }`                                         |
+| `statusHistory`          | `Array`    | No       | Subdocuments `{ fromStatus, toStatus, changedBy (Ref `Users`), changedAt, note }`                                 |
+| `convertedAt`            | `Date`     | No       | Default `null`; set automatically when entering `Converted`                                                       |
+| `createdBy`              | `ObjectId` | Yes      | Ref `Users`                                                                                                       |
+| `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`)                                                                  |
+| `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                                                                                               |
+
+**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ assignedTo: 1, status: 1, archivedAt: 1 }`, `{ status: 1, archivedAt: 1 }`, `{ nextFollowUpAt: 1 }`, `{ archivedAt: 1, createdAt: -1 }`.
+
+---
+
+## 4. Implemented Collections (Phase 4)
+
+### 4.1 `Contacts` (`server/src/modules/contacts/contact.model.js`)
+
+| Field                    | Type       | Required | Constraints / Notes                              |
+| :----------------------- | :--------- | :------- | :----------------------------------------------- |
+| `_id`                    | `ObjectId` | Yes      | Primary key                                      |
+| `firstName`              | `String`   | Yes      | Trimmed, 1–60 chars                              |
+| `lastName`               | `String`   | Yes      | Trimmed, 1–60 chars                              |
+| `email`                  | `String`   | Yes      | Trimmed, lowercase, max 254 chars                |
+| `phone`                  | `String`   | No       | Trimmed, max 30 chars, default `""`              |
+| `designation`            | `String`   | No       | Trimmed, max 100 chars, default `""`             |
+| `companyId`              | `ObjectId` | Yes      | Ref `Companies` (must exist and not be archived) |
+| `createdBy`              | `ObjectId` | Yes      | Ref `Users`                                      |
+| `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`) |
+| `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                              |
+
+**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ email: 1 }`, `{ firstName: 1, lastName: 1 }`, `{ archivedAt: 1, createdAt: -1 }`.
+
+### 4.2 `Leads` (`server/src/modules/leads/lead.model.js`)
+
+| Field                    | Type       | Required | Constraints / Notes                                                                                               |
+| :----------------------- | :--------- | :------- | :---------------------------------------------------------------------------------------------------------------- |
+| `_id`                    | `ObjectId` | Yes      | Primary key                                                                                                       |
+| `title`                  | `String`   | Yes      | Trimmed, 1–150 chars                                                                                              |
+| `companyId`              | `ObjectId` | Yes      | Ref `Companies` (must exist and not be archived)                                                                  |
+| `contactId`              | `ObjectId` | No       | Ref `Contacts`, default `null` (must belong to same `companyId`)                                                  |
+| `assignedTo`             | `ObjectId` | Yes      | Ref `Users` (active `admin`, `sales_manager`, or `sales_representative`)                                          |
+| `status`                 | `String`   | Yes      | Enum (`LEAD-01`): `New`, `Contacted`, `Qualified`, `Proposal`, `Negotiation`, `Converted`, `Lost` (default `New`) |
+| `estimatedValue`         | `Number`   | No       | `min: 0`, default `0`                                                                                             |
+| `currency`               | `String`   | No       | Trimmed, uppercase, max 10 chars, default `"INR"`                                                                 |
+| `nextFollowUpAt`         | `Date`     | No       | Default `null`; optional follow-up date (full Tasks deferred to Phase 9)                                          |
+| `notes`                  | `Array`    | No       | Subdocuments `{ _id, text (1–2000), createdBy (Ref `Users`), createdAt }`                                         |
+| `statusHistory`          | `Array`    | No       | Subdocuments `{ fromStatus, toStatus, changedBy (Ref `Users`), changedAt, note }`                                 |
+| `convertedAt`            | `Date`     | No       | Default `null`; set automatically when entering `Converted`                                                       |
+| `createdBy`              | `ObjectId` | Yes      | Ref `Users`                                                                                                       |
+| `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`)                                                                  |
+| `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                                                                                               |
+
+**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ assignedTo: 1, status: 1, archivedAt: 1 }`, `{ status: 1, archivedAt: 1 }`, `{ nextFollowUpAt: 1 }`, `{ archivedAt: 1, createdAt: -1 }`.

@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: MarketPulse API
   version: 1.0.0
-  description: MarketPulse B2B Sales & Marketing Intelligence Platform REST API (Phase 1 – Phase 3).
+  description: MarketPulse B2B Sales & Marketing Intelligence Platform REST API (Phase 1 – Phase 4).
 servers:
   - url: http://localhost:5001/api/v1
     description: Local development server
@@ -332,3 +332,363 @@ paths:
           description: Company not found
         "409":
           description: Company is already active
+  /users/assignable:
+    get:
+      summary: List active eligible sales users for company/lead assignment (Admin all; Sales Manager team-scoped)
+      responses:
+        "200":
+          description: Assignable users retrieved
+        "401":
+          description: Authentication required
+        "403":
+          description: Permission denied
+  /contacts:
+    post:
+      summary: Create a contact linked to an active company (Admin, Sales Manager, or assigned Sales Rep)
+      responses:
+        "201":
+          description: Contact created
+        "400":
+          description: Validation error or mass-assignment attempt
+        "403":
+          description: Permission denied or outside company ownership scope
+        "404":
+          description: Target company not found or archived
+    get:
+      summary: List contacts with RBAC-02 scoping, companyId filter, search, allowlisted sorting, and API-01 pagination
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+        - in: query
+          name: archived
+          schema:
+            type: string
+            enum: ["false", "true"]
+            default: "false"
+        - in: query
+          name: companyId
+          schema:
+            type: string
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum: [createdAt, firstName, lastName, email]
+            default: createdAt
+        - in: query
+          name: sortOrder
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        "200":
+          description: Contacts retrieved
+        "400":
+          description: Invalid query parameter
+        "403":
+          description: Permission denied
+  /contacts/{id}:
+    get:
+      summary: Get contact details (supports includeArchived=true)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: includeArchived
+          schema:
+            type: string
+            enum: ["false", "true"]
+            default: "false"
+      responses:
+        "200":
+          description: Contact retrieved
+        "400":
+          description: Invalid ObjectId
+        "403":
+          description: Outside ownership scope
+        "404":
+          description: Contact not found or archived
+    patch:
+      summary: Update an active contact (including moving to another permitted active company)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Contact updated
+        "400":
+          description: Validation error or invalid ObjectId
+        "403":
+          description: Outside ownership scope
+        "404":
+          description: Contact or target company not found
+  /contacts/{id}/archive:
+    patch:
+      summary: Soft-archive a contact via archivedAt (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Contact archived
+        "400":
+          description: Invalid ObjectId
+        "403":
+          description: Admin role required
+        "404":
+          description: Contact not found or already archived
+  /contacts/{id}/restore:
+    patch:
+      summary: Restore an archived contact (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Contact restored
+        "400":
+          description: Invalid ObjectId
+        "403":
+          description: Admin role required
+        "404":
+          description: Contact not found
+        "409":
+          description: Contact is not archived
+  /leads:
+    post:
+      summary: Create a lead for an active company (Admin, Sales Manager, or assigned Sales Rep)
+      responses:
+        "201":
+          description: Lead created
+        "400":
+          description: Validation error or mass-assignment attempt
+        "403":
+          description: Permission denied or outside company/team scope
+        "404":
+          description: Target company not found or archived
+        "422":
+          description: Cross-company/archived contact or invalid assignee
+    get:
+      summary: List leads with RBAC-02 scoping, filters, search, allowlisted sorting, and API-01 pagination
+      parameters:
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+        - in: query
+          name: archived
+          schema:
+            type: string
+            enum: ["false", "true"]
+            default: "false"
+        - in: query
+          name: companyId
+          schema:
+            type: string
+        - in: query
+          name: assignedTo
+          schema:
+            type: string
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [New, Contacted, Qualified, Proposal, Negotiation, Converted, Lost]
+        - in: query
+          name: followUpDue
+          schema:
+            type: string
+            enum: ["true", "false"]
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: sortBy
+          schema:
+            type: string
+            enum: [createdAt, updatedAt, estimatedValue, nextFollowUpAt, title, status]
+            default: createdAt
+        - in: query
+          name: sortOrder
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+      responses:
+        "200":
+          description: Leads retrieved
+        "400":
+          description: Invalid query parameter
+        "403":
+          description: Permission denied
+  /leads/{id}:
+    get:
+      summary: Get lead details including notes and statusHistory
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: includeArchived
+          schema:
+            type: string
+            enum: ["false", "true"]
+            default: "false"
+      responses:
+        "200":
+          description: Lead retrieved
+        "400":
+          description: Invalid ObjectId
+        "403":
+          description: Outside ownership scope
+        "404":
+          description: Lead not found or archived
+    patch:
+      summary: Update editable fields on an active lead (excludes status and assignedTo)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lead updated
+        "400":
+          description: Validation error or invalid ObjectId
+        "403":
+          description: Outside ownership scope
+        "404":
+          description: Lead not found
+        "422":
+          description: Cross-company or archived contact
+  /leads/{id}/status:
+    patch:
+      summary: Transition lead status under LEAD-01 and record statusHistory
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lead status updated
+        "400":
+          description: Validation error or invalid ObjectId
+        "403":
+          description: Outside ownership scope
+        "404":
+          description: Lead not found
+        "409":
+          description: Invalid status transition (LEAD-01)
+  /leads/{id}/assign:
+    patch:
+      summary: Assign or reassign a lead to an active sales user (Admin or team-scoped Sales Manager)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lead assigned
+        "400":
+          description: Validation error or invalid ObjectId
+        "403":
+          description: Permission denied or cross-team assignment
+        "404":
+          description: Lead not found
+        "422":
+          description: Invalid or inactive assignee
+  /leads/{id}/notes:
+    post:
+      summary: Append a timestamped note to an active lead
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "201":
+          description: Note added
+        "400":
+          description: Validation error or invalid ObjectId
+        "403":
+          description: Outside ownership scope
+        "404":
+          description: Lead not found
+  /leads/{id}/archive:
+    patch:
+      summary: Soft-archive a lead via archivedAt (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lead archived
+        "400":
+          description: Invalid ObjectId
+        "403":
+          description: Admin role required
+        "404":
+          description: Lead not found or already archived
+  /leads/{id}/restore:
+    patch:
+      summary: Restore an archived lead (Admin only)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lead restored
+        "400":
+          description: Invalid ObjectId
+        "403":
+          description: Admin role required
+        "404":
+          description: Lead not found
+        "409":
+          description: Lead is not archived

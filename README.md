@@ -162,11 +162,12 @@ npm run test:e2e
 - **Phase 0:** Planning, Architecture, Documentation & Engineering Sign-off — **Completed**
 - **Phase 1:** Foundation & Infrastructure Setup — **Completed** (`P1-01` through `P1-06` completed)
 - **Phase 2:** Authentication & Authorization (RBAC, CSRF, Audit Logs, Password Reset) — **Completed** (`P2-01` through `P2-05` completed)
-- **Phase 3:** Company Management — **Completed** (`P3-01` through `P3-05` completed)
-- **Phases 4–10:** Contacts/Leads, Demo Website/Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
+- **Phase 3:** Company Management — **Completed** (`P3-01` through `P3-05.3` completed)
+- **Phase 4:** Contact & Lead Management — **Completed** (`P4-01` through `P4-06` completed)
+- **Phases 5–10:** Demo Website/Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
 
 ## Known Limitations
 
 - Demo website (`demo-website/`) contains only the foundation shell and an inactive tracking placeholder (`initTrackingPlaceholder`); product/pricing/contact pages and tracking SDK are deferred to Phase 5.
-- Backend feature modules (`auth`, `users`, `companies`, `contacts`, `leads`, etc.) are not yet implemented; only `GET /api/v1/health` is active.
-- Several Phase 0 supplementary engineering decisions (e.g., invitation-based registration vs. public `/register`, lead transition rules, repeated-visit window, RBAC operation matrix) remain marked `Proposed` or `Requires final approval` in the Phase 0 Sign-off document.
+- Real-DB MongoDB integration tests (`p2-db-integration.test.js`, `p3-db-integration.test.js`) are skipped locally when `TEST_MONGODB_URI` is unset.
+- Marketing Manager positive campaign-scoped tests, Tasks/Reminders, and Notifications/Socket.IO are deferred to Phases 7–9 per the approved roadmap.

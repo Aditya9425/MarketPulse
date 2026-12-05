@@ -1120,3 +1120,291 @@ Authorized users (Admin and team-scoped Sales Manager) needed a controlled, audi
 ### 15. Lessons Learned
 
 - Keeping soft-archive and restore symmetrical under `ARCHIVE_COMPANIES` and `ConfirmDialog` makes the lifecycle predictable and easy to reason about.
+
+---
+
+## [2026-12-06] Task P4-02: Contact & Lead Constants, Schemas, Validation & RBAC Alignment
+
+### 1. Task Details
+
+- **Task:** `P4-02` — Contact & Lead Constants, Mongoose Schemas, Zod Validation, and RBAC Ownership Helpers.
+- **Completion Date:** 2026-12-06.
+
+### 2. Problem Being Solved
+
+Before building Contact and Lead REST APIs, MarketPulse needed normalized database schemas, strict input validation against mass assignment, a deterministic `LEAD-01` status transition policy, and record-level ownership predicates for Contacts and Leads.
+
+### 3. Why the Implementation Was Needed
+
+MongoDB does not enforce foreign keys or state-machine transitions natively. Defining centralized constants, Mongoose indexes, Zod `.strict()` schemas, and `ownership.service.js` predicates prevents invalid status jumps, cross-company contact links, and IDOR vulnerabilities before any HTTP route is exposed.
+
+### 4. Technical Concepts Involved
+
+- Finite State Machine (FSM) transition table (`LEAD_ALLOWED_TRANSITIONS`)
+- Mongoose subdocuments (`notes`, `statusHistory`) and compound indexes
+- Zod `.strict()` mass-assignment protection
+- `DB-01` soft-archival (`archivedAt`) and `RBAC-02` object-level authorization
+
+### 5. Technologies and Libraries Used
+
+- Mongoose 8, Zod 4, Vitest 4
+
+### 6. Architecture and Data Flow
+
+- `constants/lead.js` & `constants/contact.js` → `modules/{contacts,leads}/*.model.js` → `modules/{contacts,leads}/*.validation.js` → `services/authorization/ownership.service.js`.
+
+### 7. Implementation Explanation
+
+- **`LEAD-01` FSM:** `LEAD_ALLOWED_TRANSITIONS` maps each Title Case status (`New`, `Contacted`, `Qualified`, `Proposal`, `Negotiation`, `Lost`, `Converted`) to its permitted next statuses (`Converted` maps to `[]`, `Lost` maps to `["Contacted"]`).
+- **Schemas:** `Contact` references `Company` (`companyId`) and `User` (`createdBy`) with `archivedAt`. `Lead` references `Company` (`companyId`), optional `Contact` (`contactId`), and `User` (`assignedTo`, `createdBy`), and stores `estimatedValue`, `currency` (`INR`), `nextFollowUpAt`, `notes`, `statusHistory`, `convertedAt`, and `archivedAt`.
+- **RBAC:** Added `canManageContact`, `canCreateLead`, and `canModifyLead` to `ownership.service.js` matching `RBAC-02` (`admin` all, `sales_manager` team, `sales_representative` assigned/assigned-companies, `marketing_manager` denied).
+
+### 8. Important Code and Design Decisions
+
+- **Title Case Statuses:** Aligned `Lead.status` with PRD/Phase 0 Sign-off (`New`..`Lost`) and existing `Company` enums (`Small`/`Medium`/`Large`, `Prospect`/`Customer`/`Inactive`).
+- **`nextFollowUpAt` on `Lead`:** Enables follow-up scheduling in Phase 4 while keeping the full `Tasks` collection cleanly deferred to Phase 9.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Embedded `statusHistory` & `notes` vs. separate collections:** Embedding bounded arrays on `Lead` keeps single-lead detail reads to one query without joins, while remaining easy to audit.
+
+### 10. Testing and Debugging Process
+
+- Added 12 unit tests in `server/tests/unit/p4-02-contact-lead-foundation.test.js` covering all valid/invalid `LEAD-01` transitions, Mongoose schema defaults/constraints, Zod `.strict()` rejections, and `canManageContact`/`canCreateLead`/`canModifyLead`.
+- Verified `npm run test:server` (80 passed, 4 skipped), `npm run lint`, and `npm run format:check`.
+
+### 11. Possible Technical Interview Questions
+
+1. Why is `Converted -> *` blocked in `LEAD-01` and enforced on the backend?
+2. How does `.strict()` in Zod protect against mass-assignment attacks?
+
+### 12. Detailed Answers
+
+1. `Converted` is a terminal business state that sets `convertedAt` and feeds conversion-rate and revenue-pipeline analytics; enforcing it in `canTransitionLeadStatus` on the backend guarantees no client or API caller can bypass the lifecycle.
+2. Zod's `.strict()` rejects any unrecognized key (such as `status`, `convertedAt`, `archivedAt`, or `createdBy` on create/update payloads) with `400 VALIDATION_ERROR` before the service layer runs.
+
+### 13. Follow-up Questions
+
+- How will `Lead.contactId` cross-company integrity be enforced? (In `P4-04` `lead.service.js`, by querying the `Contact` and verifying `String(contact.companyId) === String(lead.companyId)` and `!contact.archivedAt`, returning `422` otherwise.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Allowing `Lead` `updateLeadSchema` to accept `status` or `assignedTo`, which would bypass `LEAD-01` transition history and `ASSIGN_LEADS` RBAC checks.
+
+### 15. Lessons Learned
+
+- Separating `updateLeadSchema` from `transitionLeadStatusSchema` and `assignLeadSchema` enforces clean authorization and audit boundaries at the validation layer.
+
+---
+
+## [2026-12-06] Task P4-03: Contacts Backend APIs & Assignable Users Endpoint
+
+### 1. Task Details
+
+- **Task:** `P4-03` — Contacts REST APIs (`/api/v1/contacts`) and Scoped Assignable Users (`GET /api/v1/users/assignable`).
+- **Completion Date:** 2026-12-06.
+
+### 2. Problem Being Solved
+
+MarketPulse needed backend endpoints to manage company contacts with `RBAC-02` company-ownership scoping, and a scoped `GET /api/v1/users/assignable` endpoint so Sales Managers can populate assignment dropdowns without exposing the Admin-only `/api/v1/users` endpoint.
+
+### 3. Why the Implementation Was Needed
+
+Contacts belong to Companies, so a Sales Rep or Sales Manager's permission to view or edit a Contact must be derived dynamically from the parent Company's `assignedTo` and the Sales Manager's `managerId` team hierarchy.
+
+### 4. Technical Concepts Involved
+
+- Derived object-level authorization (`Contact -> Company.assignedTo -> User.managerId`)
+- Route ordering in Express (`GET /users/assignable` registered before `router.use(authorize(ROLES.ADMIN))`)
+- `DB-01` soft-archival (`archivedAt`) and `API-01` pagination/search/sort allowlists
+
+### 5. Technologies and Libraries Used
+
+- Express 5, Mongoose 8, Zod 4, Vitest 4, Supertest 7
+
+### 6. Architecture and Data Flow
+
+- `user.routes.js` -> `user.controller.js` -> `user.service.js` (`listAssignableUsers`).
+- `contact.routes.js` -> `authenticate` -> `authorizeCapability` / `authorize(ROLES.ADMIN)` -> `csrfProtection` -> `validate` -> `contact.controller.js` -> `contact.service.js` -> `Contact` & `Company` models + `recordAuditLog`.
+
+### 7. Implementation Explanation
+
+- **`GET /api/v1/users/assignable`:** Placed above `router.use(authenticate, authorize(ROLES.ADMIN))` in `user.routes.js` so `admin` and `sales_manager` can access it, while `sales_manager` is filtered to `getTeamMemberIds(actor._id)` and only `isActive: true` sales-eligible roles are returned.
+- **Contacts Scoping:** `listContacts` computes `allowedCompanyIds` from `Company` based on `VIEW_CONTACTS` scope (`ALL`, `TEAM`, `ASSIGNED_COMPANIES`, or `CAMPAIGN`). Moving a contact in `updateContact` validates `canManageContact` on both the source and target active companies.
+
+### 8. Important Code and Design Decisions
+
+- **Returning Empty List on Out-of-Scope `?companyId=` Filter:** When a Sales Rep filters `GET /contacts?companyId=<other_rep_company>`, `listContacts` returns `items: []` rather than `403` or `404` so unauthorized users cannot enumerate whether a Company ObjectId exists.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Denormalizing `assignedTo` onto `Contact` vs. deriving from `Company`:** Deriving from `Company` avoids stale ownership data whenever a Company is reassigned (`PATCH /companies/:id/assign`), at the cost of one lightweight `Company.find(...).distinct("_id")` query.
+
+### 10. Testing and Debugging Process
+
+- Added `server/tests/integration/p4-03-contacts-api.test.js` (6 test blocks covering assignable users, RBAC-02, CSRF, cross-company moves, search/pagination/sort, Admin-only archive/restore, and `AuditLog` assertions).
+- Fixed `User.findById` mock in the test to return a chainable `.lean()` object matching `authenticate.js`.
+
+### 11. Possible Technical Interview Questions
+
+1. Why must `GET /users/assignable` be registered before `router.use(authorize(ROLES.ADMIN))` in Express?
+2. Why does `PATCH /contacts/:id` check `canManageContact` on both the old and new `companyId` when moving a contact?
+
+### 12. Detailed Answers
+
+1. Express executes middleware in registration order; placing `router.use(authorize(ROLES.ADMIN))` first would block Sales Managers with `403` before reaching `/assignable`.
+2. Checking only the old company would let a Sales Rep move a contact into another rep's company; checking only the new company would let them steal a contact from another rep's company.
+
+### 13. Follow-up Questions
+
+- How does `Marketing Manager` contact visibility work before Phase 7? (`getCampaignScopedCompanyIds()` returns `[]` until `CampaignAccount` is implemented in Phase 7.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Allowing contacts to be created for archived companies (`archivedAt != null`). `createContact` and `updateContact` explicitly filter `Company.findOne({ _id, archivedAt: null })`.
+
+### 15. Lessons Learned
+
+- Centralizing ownership predicates in `ownership.service.js` keeps service methods concise and guarantees consistent RBAC enforcement across modules.
+
+---
+
+## [2026-12-06] Task P4-04: Leads Backend APIs & `LEAD-01` Lifecycle Engine
+
+### 1. Task Details
+
+- **Task:** `P4-04` — Leads REST APIs (`/api/v1/leads`), `LEAD-01` Lifecycle State Machine, and Supertest Integration Tests.
+- **Completion Date:** 2026-12-06.
+
+### 2. Problem Being Solved
+
+MarketPulse needed backend APIs to create, filter, assign, update, annotate, archive/restore, and transition sales leads through the 7-stage `LEAD-01` lifecycle while enforcing `RBAC-02` ownership and cross-entity integrity (`Lead -> Company`, `Lead -> Contact`, `Lead -> User`).
+
+### 3. Why the Implementation Was Needed
+
+Without backend enforcement of `LEAD-01` and referential integrity, clients could skip pipeline stages, reopen `Converted` leads, link a Contact from Company B to a Lead for Company A, or reassign leads across teams.
+
+### 4. Technical Concepts Involved
+
+- Finite State Machine (`LEAD-01`) with `409 CONFLICT` on invalid transitions
+- Referential integrity validation in MongoDB service layer (`validateSameCompanyContact`, `resolveEligibleAssignee`)
+- Append-only subdocument arrays (`notes`, `statusHistory`)
+
+### 5. Technologies and Libraries Used
+
+- Express 5, Mongoose 8, Zod 4, Vitest 4, Supertest 7
+
+### 6. Architecture and Data Flow
+
+- `lead.routes.js` -> `authenticate` -> `authorizeCapability` / `authorize(ROLES.ADMIN)` -> `csrfProtection` -> `validate` -> `lead.controller.js` -> `lead.service.js` -> `Lead`, `Company`, `Contact`, `User` + `recordAuditLog`.
+
+### 7. Implementation Explanation
+
+- **`transitionLeadStatus`:** Checks `canModifyLead` _before_ `canTransitionLeadStatus` to prevent unauthorized callers from probing lead status via `409` responses. Sets `convertedAt` when entering `Converted` and appends `{ fromStatus, toStatus, changedBy, changedAt, note }` to `statusHistory`.
+- **`validateSameCompanyContact`:** Verifies `contact` exists, `contact.archivedAt === null`, and `String(contact.companyId) === String(companyId)`, returning `422 INVALID_CONTACT` otherwise.
+
+### 8. Important Code and Design Decisions
+
+- **Separate `/status` and `/assign` endpoints:** Keeping status transitions and assignments on dedicated endpoints instead of `PATCH /leads/:id` isolates `ASSIGN_LEADS` RBAC, `LEAD-01` `409` handling, and `statusHistory` / `AuditLog` semantics.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Pre-Phase-9 Notification Comments:** Rather than stubbing a fake `Notifications` collection, `lead.service.js` records full `AuditLog` entries and marks exact integration points for Phase 9 `notification.service.js` + Socket.IO.
+
+### 10. Testing and Debugging Process
+
+- Added `server/tests/integration/p4-04-leads-api.test.js` covering all 4 roles, CSRF/Origin checks, cross-company/archived contact `422` rejections, all `LEAD-01` transitions including `Lost -> Contacted` and terminal `Converted`, notes, `nextFollowUpAt` + `followUpDue`, Admin-only archive/restore, and `AuditLog` assertions.
+
+### 11. Possible Technical Interview Questions
+
+1. Why check ownership (`canModifyLead`) before checking the `LEAD-01` transition (`409`)?
+2. How does MarketPulse prevent a Lead from referencing a Contact at a different Company in MongoDB?
+
+### 12. Detailed Answers
+
+1. Checking `409` before `403` would allow an unauthorized user to infer the current status of a lead they don't own; checking `403` first prevents state enumeration.
+2. Since MongoDB has no cross-collection foreign-key constraints, `validateSameCompanyContact` in `lead.service.js` queries `Contact` and verifies `contact.archivedAt === null && String(contact.companyId) === String(companyId)` on both create and update.
+
+### 13. Follow-up Questions
+
+- How will `Lead.convertedAt` and `Lead.status` feed Phase 8 analytics? (`Pipeline = sum(estimatedValue)` for open leads excluding `Converted` and `Lost`; `ConversionRate` uses `Converted` leads.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Allowing `PATCH /leads/:id` to mutate `status` or `assignedTo`. Blocked by `.strict()` `updateLeadSchema`.
+
+### 15. Lessons Learned
+
+- Keeping `Lead.findById` mocks in Supertest chainable as both a Promise (for `restoreLead`) and `.populate().lean()` (for read queries) ensures mock fidelity with Mongoose `Query`.
+
+---
+
+## [2026-12-06] Task P4-05: Contacts & Leads Frontend + Company Details Integration
+
+### 1. Task Details
+
+- **Task:** `P4-05` — Contacts & Leads Frontend, `LeadDetailsPage` (`LEAD-01` UI), `CompanyDetailsPage` Integration, RTL & Playwright E2E Tests.
+- **Completion Date:** 2026-12-06.
+
+### 2. Problem Being Solved
+
+MarketPulse needed UI workflows for managing Contacts and Leads, progressing Leads through the `LEAD-01` lifecycle, assigning Leads via `GET /api/v1/users/assignable`, and viewing/creating Contacts and Leads directly from `CompanyDetailsPage`.
+
+### 3. Why the Implementation Was Needed
+
+Sales teams need unified account context on `CompanyDetailsPage` alongside dedicated `/contacts`, `/leads`, and `/leads/:id` views that mirror backend `RBAC-02` capabilities without duplicating business authority in the browser.
+
+### 4. Technical Concepts Involved
+
+- Feature-based React module organization (`contacts/`, `leads/`)
+- Dynamic dependent dropdowns (`LeadFormModal` filtering Contacts by selected `companyId`)
+- `LEAD-01` UI state-machine rendering (`getAllowedNextLeadStatuses`) with backend as source of truth
+- Debounced search (`useDebounce`), server-side pagination, and accessible `ConfirmDialog`
+
+### 5. Technologies and Libraries Used
+
+- React 19, React Router 7, Axios, Lucide React, Vitest + React Testing Library, Playwright
+
+### 6. Architecture and Data Flow
+
+- `ContactsPage` / `LeadsPage` / `LeadDetailsPage` / `CompanyDetailsPage` → `contacts.service.js` / `leads.service.js` / `users.service.js` → centralized Axios `api.js` (HTTP-only cookies + CSRF) → `/api/v1/{contacts,leads,users/assignable}`.
+
+### 7. Implementation Explanation
+
+- **`LeadFormModal`:** Excludes archived companies (`archived: "false"`), reloads active contacts whenever `companyId` changes, and resets `contactId` on company change so cross-company contacts are never selectable.
+- **`LeadDetailsPage`:** Renders only `getAllowedNextLeadStatuses(lead.status)` buttons (`New -> Contacted/Lost`, `Lost -> Reopen to Contacted`, `Converted -> terminal notice`), append-only notes, `statusHistory`, and `listAssignableUsers()` dropdown.
+
+### 8. Important Code and Design Decisions
+
+- **Preserving `listUsers` in `CompanyDetailsPage`:** Kept `CompanyDetailsPage`'s Admin `listUsers` path intact for backward compatibility with existing `CompaniesPage.test.jsx` mocks while using `listAssignableUsers()` across all new Lead components.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Separate `LeadDetailsPage` route (`/leads/:id`) vs. drawer:** A dedicated route supports deep-linking from `CompanyDetailsPage` Associated Leads, `LeadsPage`, and future Phase 9 Tasks/Notifications.
+
+### 10. Testing and Debugging Process
+
+- Added 4 RTL test suites in `client/tests/ContactsLeadsPage.test.jsx` and 2 Playwright E2E workflows in `e2e/contacts-leads.spec.js`.
+- Verified `npm run test:client` (35/35 passed), `npm run build:client`, `npm run lint`, and `npm run format:check`.
+
+### 11. Possible Technical Interview Questions
+
+1. Why does `LeadFormModal` reset `contactId` and re-fetch contacts when `companyId` changes?
+2. Why does the frontend still rely on backend `409` / `403` enforcement even though `LeadDetailsPage` only renders permitted `LEAD-01` buttons?
+
+### 12. Detailed Answers
+
+1. A Contact belongs to a single Company; keeping a stale `contactId` from Company A after switching to Company B would violate referential integrity and trigger a `422 INVALID_CONTACT` error from the backend.
+2. Frontend UI hiding is strictly for usability; any client can still craft direct HTTP requests, so the backend `transitionLeadStatus` and `ownership.service.js` remain the authoritative security boundary.
+
+### 13. Follow-up Questions
+
+- How will Phase 9 Tasks integrate with `CompanyDetailsPage` and `LeadDetailsPage`? (The `Related Tasks` card on `CompanyDetailsPage` will display tasks linked to the company/leads.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Allowing archived companies or contacts in create/edit dropdowns. All dropdown queries explicitly pass `archived: "false"`.
+
+### 15. Lessons Learned
+
+- Reusing `ConfirmDialog`, `LoadingState`, `ErrorState`, and `useDebounce` across `Companies`, `Contacts`, and `Leads` keeps UI behavior and accessibility consistent with minimal code duplication.

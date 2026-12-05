@@ -28,11 +28,12 @@
 
 ## 3. User Management (`/api/v1/users`)
 
-All endpoints require `authenticate` + `authorize("admin")`.
+Most endpoints require `authenticate` + `authorize("admin")`; `/users/assignable` is also accessible to `sales_manager` (team-scoped).
 
 | Method  | Endpoint                    | CSRF | Pagination                       | Description                                                                                                  |
 | :------ | :-------------------------- | :--- | :------------------------------- | :----------------------------------------------------------------------------------------------------------- |
-| `GET`   | `/users`                    | No   | `page=1`, `limit=20` (max `100`) | Lists users with optional `role`, `isActive`, `search` filters                                               |
+| `GET`   | `/users/assignable`         | No   | —                                | Lists active eligible sales users (`admin`: all; `sales_manager`: team-scoped)                               |
+| `GET`   | `/users`                    | No   | `page=1`, `limit=20` (max `100`) | Lists users with optional `role`, `isActive`, `search` filters (`admin` only)                                |
 | `PATCH` | `/users/:id/role`           | Yes  | —                                | Updates `role` and optional `managerId` (guards against self-demotion)                                       |
 | `PATCH` | `/users/:id/status`         | Yes  | —                                | Activates/deactivates user (revokes all refresh tokens on deactivation)                                      |
 | `POST`  | `/users/:id/password-reset` | Yes  | —                                | Generates one-time temp password, sets `mustChangePassword=true`, revokes sessions (blocks self-reset `409`) |
@@ -73,3 +74,62 @@ All endpoints require `authenticate` (HTTP-only `mp_access_token` cookie). State
 - **Cross-scope / unauthorized access:** Returns `403 PERMISSION_DENIED` (capability) or `403 FORBIDDEN` (record ownership).
 - **Missing / archived company:** Returns `404 COMPANY_NOT_FOUND`.
 - **Already active on restore:** `PATCH /companies/:id/restore` returns `409 COMPANY_NOT_ARCHIVED` if the company is not archived.
+
+## 6. Contact Management (`/api/v1/contacts`)
+
+All endpoints require `authenticate` (HTTP-only `mp_access_token` cookie). State-changing `POST`/`PATCH` endpoints require `csrfProtection`. Archived contacts (`archivedAt != null`) are excluded from default listings (`DB-01`).
+
+| Method  | Endpoint                | CSRF | Role / Ownership Scope (`RBAC-02`)                                                                                         | Description                                                                                |
+| :------ | :---------------------- | :--- | :------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------- |
+| `POST`  | `/contacts`             | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned_companies`)                                   | Creates contact for an active company; logs `CONTACT_CREATED`                              |
+| `GET`   | `/contacts`             | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned_companies`), `marketing_manager` (`campaign`) | Lists contacts (`archived=false` default; `archived=true` for archived-only)               |
+| `GET`   | `/contacts/:id`         | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned_companies`), `marketing_manager` (`campaign`) | Returns contact details (`includeArchived=true` allows read-only archived view)            |
+| `PATCH` | `/contacts/:id`         | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned_companies`)                                   | Updates contact; if `companyId` changes, validates target company scope; `CONTACT_UPDATED` |
+| `PATCH` | `/contacts/:id/archive` | Yes  | `admin` only (`RBAC-02`)                                                                                                   | Soft-archives contact (`archivedAt = now`); logs `CONTACT_ARCHIVED`                        |
+| `PATCH` | `/contacts/:id/restore` | Yes  | `admin` only (`RBAC-02`)                                                                                                   | Restores archived contact (`archivedAt = null`); logs `CONTACT_RESTORED`                   |
+
+### Query Parameters (`GET /api/v1/contacts`, `API-01`)
+
+- **Pagination:** `page` (int `>= 1`, default `1`), `limit` (int `1..100`, default `20`). Returns `meta: { page, limit, total, totalPages }`.
+- **Filters:** `archived` (`"false"` | `"true"`, default `"false"`), `companyId` (24-char ObjectId), `search` (case-insensitive across `firstName`, `lastName`, `email`, `designation`, `phone`).
+- **Sorting (allowlisted):** `sortBy` (`createdAt` | `firstName` | `lastName` | `email`, default `createdAt`), `sortOrder` (`asc` | `desc`, default `desc`).
+
+### Error Cases
+
+- `400 VALIDATION_ERROR` (strict Zod schema), `400 INVALID_ID` (malformed `:id`), `403 PERMISSION_DENIED` / `403 FORBIDDEN` (cross-company, cross-team, or non-Admin archive/restore), `404 COMPANY_NOT_FOUND` / `404 CONTACT_NOT_FOUND`, `409 CONTACT_NOT_ARCHIVED`.
+
+## 7. Lead Management (`/api/v1/leads`)
+
+All endpoints require `authenticate` (HTTP-only `mp_access_token` cookie). State-changing `POST`/`PATCH` endpoints require `csrfProtection`. Marketing Managers have no access (`403 PERMISSION_DENIED`). Archived leads (`archivedAt != null`) are excluded from default listings (`DB-01`).
+
+| Method  | Endpoint             | CSRF | Role / Ownership Scope (`RBAC-02`)                                             | Description                                                                                               |
+| :------ | :------------------- | :--- | :----------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
+| `POST`  | `/leads`             | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`) | Creates lead for active company (validates optional same-company `contactId`); `LEAD_CREATED`             |
+| `GET`   | `/leads`             | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`) | Lists leads (`archived=false` default; `archived=true` for archived-only)                                 |
+| `GET`   | `/leads/:id`         | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`) | Returns lead details including `notes` and `statusHistory` (`includeArchived=true` supported)             |
+| `PATCH` | `/leads/:id`         | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`) | Updates `title`, `contactId`, `estimatedValue`, `currency`, `nextFollowUpAt`; `LEAD_UPDATED`              |
+| `PATCH` | `/leads/:id/status`  | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`) | Transitions status per `LEAD-01` (`409` on invalid transition); sets `convertedAt`; `LEAD_STATUS_CHANGED` |
+| `PATCH` | `/leads/:id/assign`  | Yes  | `admin` (`all`), `sales_manager` (`team`)                                      | Assigns/reassigns lead to active sales user (`422` if inactive/non-sales); `LEAD_ASSIGNED`                |
+| `POST`  | `/leads/:id/notes`   | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`) | Appends timestamped note (`text`, `createdBy`, `createdAt`); `LEAD_NOTE_ADDED`                            |
+| `PATCH` | `/leads/:id/archive` | Yes  | `admin` only (`RBAC-02`)                                                       | Soft-archives lead (`archivedAt = now`); logs `LEAD_ARCHIVED`                                             |
+| `PATCH` | `/leads/:id/restore` | Yes  | `admin` only (`RBAC-02`)                                                       | Restores archived lead (`archivedAt = null`); logs `LEAD_RESTORED`                                        |
+
+### `LEAD-01` Allowed Status Transitions
+
+- `New` → `Contacted`, `Lost`
+- `Contacted` → `Qualified`, `Lost`
+- `Qualified` → `Proposal`, `Lost`
+- `Proposal` → `Negotiation`, `Lost`
+- `Negotiation` → `Converted`, `Lost`
+- `Lost` → `Contacted`
+- `Converted` → _(none; terminal in V1)_
+
+### Query Parameters (`GET /api/v1/leads`, `API-01`)
+
+- **Pagination:** `page` (int `>= 1`, default `1`), `limit` (int `1..100`, default `20`).
+- **Filters:** `archived` (`"false"` | `"true"`), `companyId`, `assignedTo`, `status` (`New`..`Lost`), `followUpDue` (`"true"` | `"false"`), `search` (`title`).
+- **Sorting (allowlisted):** `sortBy` (`createdAt` | `updatedAt` | `estimatedValue` | `nextFollowUpAt` | `title` | `status`, default `createdAt`), `sortOrder` (`asc` | `desc`, default `desc`).
+
+### Error Cases
+
+- `400 VALIDATION_ERROR` (strict Zod schema), `400 INVALID_ID`, `403 PERMISSION_DENIED` / `403 FORBIDDEN`, `404 COMPANY_NOT_FOUND` / `404 LEAD_NOT_FOUND`, `409 INVALID_STATUS_TRANSITION` / `409 LEAD_NOT_ARCHIVED`, `422 INVALID_CONTACT` (cross-company or archived contact) / `422 INVALID_ASSIGNEE`.

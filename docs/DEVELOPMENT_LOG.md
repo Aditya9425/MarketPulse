@@ -146,3 +146,59 @@
   - Implemented `PATCH /api/v1/companies/:id/restore` (`company.service.js`, `company.controller.js`, `company.routes.js`) enforcing `CAPABILITIES.ARCHIVE_COMPANIES` (Admin `all`, Sales Manager `team`; Sales Rep/Marketing Manager `403`), rejecting already-active companies (`409 COMPANY_NOT_ARCHIVED`), resetting `archivedAt = null` while preserving all relationships, and logging `COMPANY_RESTORED` without altering `COMPANY_ARCHIVED`.
   - Added `restoreCompany` in `companies.service.js` and `Unarchive` + `ConfirmDialog` flows in `CompaniesPage.jsx` (Archived view) and `CompanyDetailsPage.jsx`.
   - Added backend Supertest, frontend RTL, and Playwright E2E tests, and updated `API_DOCUMENTATION.md`, `openapi.yaml`, `SECURITY_AND_RBAC.md`, `MARKETPULSE_CONTEXT.md`, and `INTERVIEW_PREPARATION.md`.
+
+## Phase 4: Contact & Lead Management
+
+### [2026-12-06] Task P4-01: Architecture and Schema Audit
+
+- **Status:** Completed
+- **Approved Decisions:** `LEAD-01` (Title Case 7-status lifecycle and transition matrix; `Converted` terminal, `Lost` reopenable to `Contacted`, `409 CONFLICT` on invalid transitions), `DB-01` (Admin-only soft-archive/restore for Contacts & Leads), `nextFollowUpAt` on `Lead` (Tasks deferred to Phase 9), `AuditLog` recording for Contact/Lead operations (notifications deferred to Phase 9), and `GET /api/v1/users/assignable` (Admin-wide / Sales Manager team-scoped).
+- **Summary:** Audited repository structure, `Company`/`User`/`AuditLog` schemas, `RBAC-02` matrix, `ownership.service.js`, API/pagination conventions, Phase 3 outstanding items (4 skipped `TEST_MONGODB_URI` DB tests, Marketing Manager campaign-scoped `200` tests deferred to Phase 7, minor `README.md` Phase 1 drift), and proposed the Phase 4 schemas, endpoints, and execution breakdown.
+
+### [2026-12-06] Task P4-02: Contact & Lead Constants, Schemas, Validation & RBAC Alignment
+
+- **Status:** Completed
+- **Summary:**
+  - Created `server/src/constants/contact.js` (`CONTACT_SORT_FIELDS`, `CONTACT_SORT_ORDERS`) and `server/src/constants/lead.js` (`LEAD_STATUSES`, `LEAD_STATUS_VALUES`, `LEAD_ALLOWED_TRANSITIONS`, `canTransitionLeadStatus`, `getAllowedNextLeadStatuses`, `LEAD_SORT_FIELDS`, `LEAD_SORT_ORDERS`).
+  - Created `server/src/modules/contacts/contact.model.js` and `server/src/modules/leads/lead.model.js` with `DB-01` `archivedAt`, `nextFollowUpAt`, `notes`, `statusHistory`, `convertedAt`, and query indexes.
+  - Created strict Zod validation schemas in `server/src/modules/contacts/contact.validation.js` and `server/src/modules/leads/lead.validation.js` blocking mass assignment of server-owned fields.
+  - Extended `server/src/services/authorization/ownership.service.js` with `canManageContact`, `canCreateLead`, and `canModifyLead` under `RBAC-02`.
+  - Added 12 passing unit tests in `server/tests/unit/p4-02-contact-lead-foundation.test.js` and updated `docs/DATABASE_DESIGN.md` and `docs/INTERVIEW_PREPARATION.md`.
+- **Verification:** `npm run test:server` (80 passed, 4 skipped), `npm run lint` (passed), `npm run format:check` (passed after Prettier).
+
+### [2026-12-06] Task P4-03: Contacts Backend APIs & Assignable Users Endpoint
+
+- **Status:** Completed
+- **Summary:**
+  - Implemented `GET /api/v1/users/assignable` (`user.routes.js`, `user.controller.js`, `user.service.js`) returning active eligible sales users (`admin`: all; `sales_manager`: team-scoped via `getTeamMemberIds`; `sales_representative`/`marketing_manager`: `403`).
+  - Implemented `server/src/modules/contacts/{contact.service.js, contact.controller.js, contact.routes.js}` and mounted `/api/v1/contacts` in `server/src/app.js`.
+  - Enforced `RBAC-02` company ownership on create/list/get/update (including target company verification when moving a contact), `DB-01` `archivedAt` isolation, Admin-only archive/restore, `API-01` pagination/search/allowlisted sorting, and `AuditLog` entries (`CONTACT_CREATED`, `CONTACT_UPDATED`, `CONTACT_ARCHIVED`, `CONTACT_RESTORED`).
+  - Added Supertest integration tests in `server/tests/integration/p4-03-contacts-api.test.js` and updated `docs/API_DOCUMENTATION.md`, `docs/openapi.yaml`, and `docs/INTERVIEW_PREPARATION.md`.
+- **Verification:** `npm run test:server` (86 passed, 4 skipped), `npm run lint` (passed), `npm run format:check` (passed).
+
+### [2026-12-06] Task P4-04: Leads Backend APIs, `LEAD-01` Lifecycle Engine & Integration Tests
+
+- **Status:** Completed
+- **Summary:**
+  - Implemented `server/src/modules/leads/{lead.service.js, lead.controller.js, lead.routes.js}` and mounted `/api/v1/leads` in `server/src/app.js` with all 9 approved endpoints (`POST /`, `GET /`, `GET /:id`, `PATCH /:id`, `PATCH /:id/status`, `PATCH /:id/assign`, `POST /:id/notes`, `PATCH /:id/archive`, `PATCH /:id/restore`).
+  - Enforced `LEAD-01` Title Case state machine (`409 INVALID_STATUS_TRANSITION`, terminal `Converted` setting `convertedAt`, `Lost -> Contacted` reopening, `statusHistory` recording), same-company active `contactId` validation (`422 INVALID_CONTACT`), eligible active `assignedTo` validation (`422 INVALID_ASSIGNEE`), `RBAC-02` scoping, Admin-only archive/restore (`DB-01`), `nextFollowUpAt` + `followUpDue` filtering, and `AuditLog` entries (`LEAD_CREATED`, `LEAD_UPDATED`, `LEAD_STATUS_CHANGED`, `LEAD_ASSIGNED`, `LEAD_NOTE_ADDED`, `LEAD_ARCHIVED`, `LEAD_RESTORED`).
+  - Added Supertest integration tests in `server/tests/integration/p4-04-leads-api.test.js` and updated `docs/API_DOCUMENTATION.md`, `docs/openapi.yaml`, and `docs/INTERVIEW_PREPARATION.md`.
+- **Verification:** `npm run test:server` (91 passed, 4 skipped), `npm run lint` (passed), `npm run format:check` (passed).
+
+### [2026-12-06] Task P4-05: Contacts & Leads Frontend + Company Details Integration
+
+- **Status:** Completed
+- **Summary:**
+  - Aligned `client/src/utils/roles.js` with backend `RBAC-02` capabilities (`MANAGE_CONTACTS`, `CREATE_UPDATE_LEADS`, `ASSIGN_LEADS`, `ARCHIVE_RECORDS`), added `listAssignableUsers()` in `users.service.js`, and wired `/contacts`, `/leads`, and `/leads/:id` in `router.jsx` and `DashboardLayout.jsx`.
+  - Implemented `client/src/modules/contacts/{contacts.service.js, ContactFormModal.jsx, ContactsPage.jsx}` with Active/Archived toggle (Admin), debounced search, company filter, allowlisted sorting, server-side pagination, `ConfirmDialog` archival/restoration, and loading/empty/error/retry states.
+  - Implemented `client/src/modules/leads/{leads.service.js, LeadStatusBadge.jsx, LeadFormModal.jsx, LeadsPage.jsx, LeadDetailsPage.jsx}` with `LEAD-01` permitted-only status transitions (terminal `Converted`, `Lost -> Contacted` reopen), `GET /users/assignable` assignment dropdown, append-only notes, `statusHistory` timeline, and `nextFollowUpAt` scheduling.
+  - Integrated live **Associated Contacts** and **Associated Leads** panels (including direct `Add Contact` and `Add Lead` modals) into `CompanyDetailsPage.jsx`.
+  - Added RTL tests in `client/tests/ContactsLeadsPage.test.jsx` and Playwright E2E specs in `e2e/contacts-leads.spec.js`, and updated `docs/MARKETPULSE_CONTEXT.md` and `docs/INTERVIEW_PREPARATION.md`.
+
+### [2026-12-06] Task P4-06: Final Phase 4 Code Review, README Sync & Verification Gate
+
+- **Status:** Completed
+- **Summary:**
+  - Reviewed all Phase 4 backend (`P4-02`–`P4-04`) and frontend (`P4-05`) diffs, verifying Mongoose schemas/indexes, Zod `.strict()` mass-assignment protection, `RBAC-02` ownership boundaries, CSRF/Origin checks, `LEAD-01` transitions, `DB-01` archival isolation, and Company–Contact/Lead referential integrity.
+  - Synchronized `README.md`, `docs/DEVELOPMENT_LOG.md`, and `docs/MARKETPULSE_CONTEXT.md` with completed Phase 4 state.
+  - Ran full verification suite: `npm run test:server` (91 passed, 4 skipped), `npm run test:client` (35 passed), `npm run test:e2e` (8 passed), `npm run build:client` (passed), `npm run lint` (passed), `npm run format:check` (passed).
