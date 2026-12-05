@@ -12,20 +12,22 @@
 
 Roles: `admin`, `sales_manager`, `sales_representative`, `marketing_manager`.
 
-| Capability                  | Admin           | Sales Manager | Sales Rep          | Marketing Manager |
-| :-------------------------- | :-------------- | :------------ | :----------------- | :---------------- |
-| Manage users & roles        | All             | No            | No                 | No                |
-| View companies              | All             | Team          | Assigned           | Campaign          |
-| Create/edit companies       | All             | Team          | No                 | No                |
-| Archive/delete records      | All             | No            | No                 | No                |
-| Assign/reassign leads       | All             | Team          | No                 | No                |
-| View leads                  | All             | Team          | Assigned           | No                |
-| Create/update leads         | All             | Team          | Assigned           | No                |
-| View contacts               | All             | Team          | Assigned companies | Campaign          |
-| Manage campaigns & audience | All             | No            | No                 | All               |
-| View analytics              | All             | Team          | Own                | Campaign          |
-| Manage tasks                | All             | Team          | Own/assigned       | No                |
-| View notifications          | Own + oversight | Own           | Own                | Own               |
-| View audit logs             | All             | No            | No                 | No                |
+| Capability                   | Admin           | Sales Manager | Sales Rep          | Marketing Manager |
+| :--------------------------- | :-------------- | :------------ | :----------------- | :---------------- |
+| Manage users & roles         | All             | No            | No                 | No                |
+| View companies               | All             | Team          | Assigned           | Campaign          |
+| Create companies             | All             | Team          | No                 | No                |
+| Edit companies               | All             | Team          | Assigned           | No                |
+| Archive companies            | All             | Team          | No                 | No                |
+| Archive/delete other records | All             | No            | No                 | No                |
+| Assign/reassign leads        | All             | Team          | No                 | No                |
+| View leads                   | All             | Team          | Assigned           | No                |
+| Create/update leads          | All             | Team          | Assigned           | No                |
+| View contacts                | All             | Team          | Assigned companies | Campaign          |
+| Manage campaigns & audience  | All             | No            | No                 | All               |
+| View analytics               | All             | Team          | Own                | Campaign          |
+| Manage tasks                 | All             | Team          | Own/assigned       | No                |
+| View notifications           | Own + oversight | Own           | Own                | Own               |
+| View audit logs              | All             | No            | No                 | No                |
 
 Ownership enforcement resides in `server/src/services/authorization/ownership.service.js` and must be invoked on all single-record, bulk, and export operations.

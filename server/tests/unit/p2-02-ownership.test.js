@@ -7,8 +7,10 @@ import {
   canAccessContact,
   canAccessLead,
   canAccessTask,
+  canArchiveCompany,
   canArchiveRecord,
   canAssignLead,
+  canCreateCompany,
   canModifyCompany
 } from "../../src/services/authorization/ownership.service.js";
 
@@ -62,9 +64,12 @@ describe("P2-02 RBAC-02 Ownership & IDOR Prevention", () => {
     expect(canAccessTask(repA1, taskRepB1)).toBe(false);
   });
 
-  it("prevents Sales Representative from creating/editing companies, reassigning leads, or archiving", () => {
-    expect(canModifyCompany(repA1, companyRepA1)).toBe(false);
+  it("allows Sales Representative to edit assigned companies but blocks creation, cross-rep editing, lead reassignment, and archival", () => {
+    expect(canCreateCompany(repA1)).toBe(false);
+    expect(canModifyCompany(repA1, companyRepA1)).toBe(true);
+    expect(canModifyCompany(repA1, companyRepB1)).toBe(false);
     expect(canAssignLead(repA1, leadRepA1, repA2)).toBe(false);
+    expect(canArchiveCompany(repA1, companyRepA1)).toBe(false);
     expect(canArchiveRecord(repA1)).toBe(false);
   });
 
@@ -72,8 +77,14 @@ describe("P2-02 RBAC-02 Ownership & IDOR Prevention", () => {
     expect(canAccessCompany(managerA, companyRepA1, { teamIds: teamAIds })).toBe(true);
     expect(canAccessCompany(managerA, companyRepB1, { teamIds: teamAIds })).toBe(false);
 
+    expect(canCreateCompany(managerA, { assignedTo: repA1._id, teamIds: teamAIds })).toBe(true);
+    expect(canCreateCompany(managerA, { assignedTo: repB1._id, teamIds: teamAIds })).toBe(false);
+
     expect(canModifyCompany(managerA, companyRepA1, { teamIds: teamAIds })).toBe(true);
     expect(canModifyCompany(managerA, companyRepB1, { teamIds: teamAIds })).toBe(false);
+
+    expect(canArchiveCompany(managerA, companyRepA1, { teamIds: teamAIds })).toBe(true);
+    expect(canArchiveCompany(managerA, companyRepB1, { teamIds: teamAIds })).toBe(false);
 
     expect(canAccessLead(managerA, leadRepA1, { teamIds: teamAIds })).toBe(true);
     expect(canAccessLead(managerA, leadRepB1, { teamIds: teamAIds })).toBe(false);
@@ -101,13 +112,17 @@ describe("P2-02 RBAC-02 Ownership & IDOR Prevention", () => {
     ).toBe(false);
 
     expect(canAccessLead(marketing, leadRepA1)).toBe(false);
+    expect(canCreateCompany(marketing)).toBe(false);
     expect(canModifyCompany(marketing, companyRepA1)).toBe(false);
+    expect(canArchiveCompany(marketing, companyRepA1)).toBe(false);
     expect(canAccessTask(marketing, taskRepA1)).toBe(false);
     expect(canArchiveRecord(marketing)).toBe(false);
   });
 
   it("grants Admin full access and exclusive archive permission, and rejects unauthorized bulk/export items", () => {
     expect(canAccessCompany(admin, companyRepB1)).toBe(true);
+    expect(canCreateCompany(admin)).toBe(true);
+    expect(canArchiveCompany(admin, companyRepB1)).toBe(true);
     expect(canArchiveRecord(admin)).toBe(true);
 
     // Simulating bulk/export record filtering: repA1 cannot export repB1's lead

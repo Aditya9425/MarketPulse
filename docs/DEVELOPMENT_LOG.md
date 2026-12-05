@@ -72,3 +72,16 @@
 
 - **Status:** Completed (uncommitted; awaiting approval)
 - **Summary:** Added `User.mustChangePassword` (`default: false`), CSPRNG `generateTemporaryPassword` (`password.js`), `POST /api/v1/users/:id/password-reset` (Admin-only, blocks self-reset `409`, revokes refresh sessions with rollback guard, logs `ADMIN_PASSWORD_RESET`), backend `403 PASSWORD_CHANGE_REQUIRED` enforcement in `authenticate.js`, `mustChangePassword = false` clearing in `changePassword`, confirmation/one-time-display dialog in `UsersManagementPage.jsx`, and `/force-password-change` (`ForcePasswordChangePage.jsx`). Email-based recovery remains explicitly deferred out of V1.
+
+## Phase 3: Company Management
+
+### [2026-12-05] Task P3-01: Company Constants, Schema, Validation, Pagination & RBAC-02 Alignment
+
+- **Status:** Completed
+- **Approved Decisions:** `DB-01` (archive-first via `archivedAt`), `API-01` (`page=1`, `limit=20`, `maxLimit=100`, allowlisted filter/sort), `RBAC-02` Option A (split `CREATE_COMPANIES` and `EDIT_COMPANIES`, Sales Rep `assigned` edit, Sales Manager `team` archive).
+- **Summary:**
+  - Aligned `server/src/constants/roles.js`, `server/src/services/authorization/ownership.service.js`, `docs/SECURITY_AND_RBAC.md`, and `server/tests/unit/p2-02-ownership.test.js` with `RBAC-02` Option A.
+  - Added `server/src/constants/company.js` (`COMPANY_SIZES`, `COMPANY_STATUSES`, `INTENT_CLASSIFICATIONS`, `COMPANY_SORT_FIELDS`, `classifyIntentScore`).
+  - Added `server/src/utils/pagination.js` (`PAGINATION_DEFAULTS`, `paginationQueryFields`, `parsePagination`, `buildPaginationMeta`).
+  - Added `server/src/modules/companies/company.model.js` with TDD Section 7 fields and 8 query indexes, plus `server/src/modules/companies/company.validation.js` with strict Zod schemas preventing mass-assignment and sort-field injection.
+  - Added `server/tests/unit/p3-01-company-foundation.test.js` and updated `docs/DATABASE_DESIGN.md`.

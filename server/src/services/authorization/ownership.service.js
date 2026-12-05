@@ -47,21 +47,60 @@ export function canAccessCompany(actor, company, { teamIds = [], campaignCompany
 }
 
 /**
- * Check whether an actor can create or edit a company record under RBAC-02.
+ * Check whether an actor can create a company record under RBAC-02.
  */
-export function canModifyCompany(actor, company, { teamIds = [] } = {}) {
-  const scope = getRoleScope(actor.role, CAPABILITIES.CREATE_EDIT_COMPANIES);
+export function canCreateCompany(actor, { assignedTo = null, teamIds = [] } = {}) {
+  const scope = getRoleScope(actor.role, CAPABILITIES.CREATE_COMPANIES);
   if (scope === SCOPES.ALL) return true;
   if (scope === SCOPES.TEAM) {
-    if (!company) return true;
-    const assignedTo = idString(company.assignedTo);
-    return Boolean(assignedTo && teamIds.includes(assignedTo));
+    if (!assignedTo) return true;
+    return teamIds.includes(idString(assignedTo));
   }
   return false;
 }
 
 /**
- * Check whether an actor can archive/delete a record (Admin-only).
+ * Check whether an actor can edit a company record under RBAC-02.
+ */
+export function canModifyCompany(actor, company, { teamIds = [] } = {}) {
+  if (!company) {
+    return canCreateCompany(actor, { teamIds });
+  }
+
+  const scope = getRoleScope(actor.role, CAPABILITIES.EDIT_COMPANIES);
+  const assignedTo = idString(company.assignedTo);
+
+  switch (scope) {
+    case SCOPES.ALL:
+      return true;
+    case SCOPES.TEAM:
+      return Boolean(assignedTo && teamIds.includes(assignedTo));
+    case SCOPES.ASSIGNED:
+      return Boolean(assignedTo && assignedTo === idString(actor));
+    default:
+      return false;
+  }
+}
+
+/**
+ * Check whether an actor can archive a company record under RBAC-02.
+ */
+export function canArchiveCompany(actor, company, { teamIds = [] } = {}) {
+  const scope = getRoleScope(actor.role, CAPABILITIES.ARCHIVE_COMPANIES);
+  const assignedTo = idString(company?.assignedTo);
+
+  switch (scope) {
+    case SCOPES.ALL:
+      return true;
+    case SCOPES.TEAM:
+      return Boolean(assignedTo && teamIds.includes(assignedTo));
+    default:
+      return false;
+  }
+}
+
+/**
+ * Check whether an actor can archive/delete a generic record (Admin-only).
  */
 export function canArchiveRecord(actor) {
   return actor.role === ROLES.ADMIN;

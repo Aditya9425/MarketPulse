@@ -522,3 +522,88 @@ Manual checks do not scale across three workspaces (`client`, `server`, `demo-we
 - **Common Interview Follow-ups:**
   - _Why store SHA-256 hashes of refresh/invitation tokens instead of bcrypt?_ High-entropy 256-bit random tokens do not need slow key-stretching (unlike user passwords) and require fast O(1) unique-index lookup by `tokenHash`.
   - _How do you prevent concurrent 401s on the frontend from triggering multiple rotations (and false reuse detection)?_ `client/src/services/api.js` shares a single in-flight `refreshPromise` across concurrent 401 responses.
+
+---
+
+## Task P3-01: Company Constants, Schema, Validation, Pagination & RBAC-02 Alignment
+
+**Completion Date:** 2026-12-05
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P3-01` — Align `RBAC-02` company permissions (Option A) and implement Company constants, Mongoose model, Zod validation schemas, and `API-01` pagination utility.
+- **Date:** 2026-12-05
+
+### 2. Problem Being Solved
+
+Before building Company CRUD endpoints and UI, MarketPulse needs a strict persistence schema, input/query validation boundary, reusable server-side pagination helper, and aligned role/ownership capabilities for viewing, creating, editing, and archiving prospect companies.
+
+### 3. Why the Implementation Was Needed
+
+- Enforcing field allowlists and types at the Zod boundary prevents mass-assignment attacks (e.g., a client attempting to set `intentScore: 100` or `archivedAt` directly).
+- Defining MongoDB indexes upfront ensures list, filter, and sort queries scale without full-collection scans.
+- Splitting `CREATE_EDIT_COMPANIES` into `CREATE_COMPANIES` and `EDIT_COMPANIES` enforces the exact Phase 0 Sign-off Section 3.2 matrix (Sales Reps can edit assigned companies without being able to create or archive companies; Sales Managers can archive within their team scope).
+
+### 4. Technical Concepts Involved
+
+- **Mass-Assignment Prevention (`.strict()` Zod schemas):** Rejects unknown or server-owned fields (`intentScore`, `intentClassification`, `createdBy`, `archivedAt`) before reaching the service layer.
+- **Allowlisted Sorting & Pagination (`API-01`):** Restricts `sortBy` to `["intentScore", "annualRevenue", "createdAt", "name"]` and caps `limit` at `100` to prevent sort-field injection and unbounded memory/DB queries.
+- **Soft Archival (`DB-01`):** Uses `archivedAt: Date | null` rather than hard deletion so historical contacts, leads, activities, and audit trails remain intact.
+- **Two-Layer RBAC (`RBAC-02`):** Separates capability checks (`CREATE_COMPANIES`, `EDIT_COMPANIES`, `ARCHIVE_COMPANIES`) from record-level ownership (`canCreateCompany`, `canModifyCompany`, `canArchiveCompany`).
+
+### 5. Technologies and Libraries Used
+
+- `mongoose@8.24.12` (schema, enums, min/max bounds, compound indexes)
+- `zod@4.6.7` (request body & query coercion/validation)
+- `vitest@4.1.12` (unit verification of schema, validation, pagination, and ownership predicates)
+
+### 6. Architecture and Data Flow
+
+`HTTP Request -> validate(zodSchema) -> Controller -> CompanyService -> ownership.service.js (RBAC-02) -> Company Model (Mongoose) -> MongoDB Atlas`
+
+### 7. Implementation Explanation
+
+- `server/src/constants/roles.js` & `ownership.service.js`: Split `CREATE_EDIT_COMPANIES` into `CREATE_COMPANIES` and `EDIT_COMPANIES`; added `canCreateCompany` and `canArchiveCompany` (team-scoped for Sales Manager, all for Admin).
+- `server/src/constants/company.js`: Centralized `COMPANY_SIZES`, `COMPANY_STATUSES`, `INTENT_CLASSIFICATIONS`, `COMPANY_SORT_FIELDS`, and `classifyIntentScore()`.
+- `server/src/utils/pagination.js`: Added `PAGINATION_DEFAULTS`, `paginationQueryFields`, `parsePagination()`, and `buildPaginationMeta()`.
+- `server/src/modules/companies/company.model.js`: Defined `Companies` schema with embedded `location` (`_id: false`), `timestamps: true`, `archivedAt: null`, and 8 indexes.
+- `server/src/modules/companies/company.validation.js`: Defined strict Zod schemas for create, update, assign, and list-query parameters.
+
+### 8. Important Code and Design Decisions
+
+- **Embedded `location` subdocument with `_id: false`:** Location (`city`, `state`, `country`) has no independent lifecycle, so embedding avoids unnecessary joins while keeping fields indexable.
+- **Backend-only `intentScore` & `intentClassification`:** Excluded from `createCompanySchema` and `updateCompanySchema` so scores can only be modified by the Phase 6 scoring engine.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Combined `CREATE_EDIT_COMPANIES` vs. split capabilities:** Keeping a single capability forced Sales Reps to `none` or wrongly granted them creation rights. Splitting into `CREATE_COMPANIES` and `EDIT_COMPANIES` cleanly models asymmetric permissions at minimal extra code cost.
+
+### 10. Testing and Debugging Process
+
+- Added `server/tests/unit/p3-01-company-foundation.test.js` covering `classifyIntentScore`, `parsePagination`/`buildPaginationMeta`, `Company` schema defaults/constraints/indexes, and Zod validation/mass-assignment/sort-injection checks.
+- Updated `server/tests/unit/p2-02-ownership.test.js` for `RBAC-02` Option A.
+
+### 11. Possible Technical Interview Questions
+
+1. How do you prevent mass-assignment vulnerabilities in an Express + Mongoose API?
+2. Why use `archivedAt` (soft archival) instead of `deleteOne()` in a B2B CRM?
+3. How do you prevent NoSQL / sort-field injection in paginated list endpoints?
+
+### 12. Detailed Answers
+
+1. Validate request bodies with `.strict()` Zod schemas containing only user-editable fields, and construct explicit update/create objects in the service layer rather than spreading `req.body` into `Model.create(req.body)`.
+2. Deleting a company breaks referential integrity for historical contacts, leads, website activities, campaign analytics, and audit logs. Soft archival (`archivedAt`) excludes records from active queries while preserving historical reporting.
+3. Validate `sortBy` against a frozen allowlist (`z.enum(COMPANY_SORT_FIELDS)`) and map it explicitly rather than passing raw query strings to `.sort()`.
+
+### 13. Follow-up Questions
+
+- How does MongoDB handle queries filtering `{ archivedAt: null }` when `archivedAt` is indexed? (Answer: `archivedAt: null` matches documents with `null` or missing `archivedAt`, and a compound index `{ archivedAt: 1, status: 1 }` supports active-company status filtering efficiently.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Allowing `limit=0` or `limit=10000` in query params, causing division by zero or memory exhaustion. `paginationQueryFields` and `parsePagination` enforce `1 <= limit <= 100`.
+- **Mistake:** Using `updateCompanySchema` without `.refine(...)` — an empty `{}` body would otherwise pass `.optional()` field checks.
+
+### 15. Lessons Learned
+
+- Aligning RBAC matrices, Mongoose indexes, and Zod boundaries before writing service/controller code keeps Phase 3 endpoints thin, secure, and consistent.

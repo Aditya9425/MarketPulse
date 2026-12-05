@@ -1,7 +1,7 @@
 # MarketPulse — Database Design (Phase 2 Baseline)
 
 > **Database:** MongoDB Atlas (`marketpulse`) via Mongoose ODM
-> **Status:** Phase 2 Collections Implemented (`Users`, `RefreshTokens`, `Invitations`, `AuditLogs`); Phases 3–9 Collections Planned per TDD Section 7.
+> **Status:** Phase 2 Collections (`Users`, `RefreshTokens`, `Invitations`, `AuditLogs`) & Phase 3 `Companies` Schema Implemented; Phases 4–9 Collections Planned per TDD Section 7.
 
 ---
 
@@ -13,6 +13,7 @@ erDiagram
   USERS ||--o{ INVITATIONS : "invitedBy"
   USERS ||--o{ AUDIT_LOGS : "actorId"
   USERS ||--o{ USERS : "managerId (Team)"
+  USERS ||--o{ COMPANIES : "assignedTo / createdBy"
 ```
 
 ---
@@ -75,3 +76,29 @@ erDiagram
 Append-only security and administrative audit trail (`actorId`, `action`, `entityType`, `entityId`, `before`, `after`, `timestamp`, `requestId`, `ipAddress`, `userAgent`). Mongoose pre-hooks block `updateOne`, `updateMany`, `findOneAndUpdate`, `deleteOne`, `deleteMany`, `findOneAndDelete`.
 
 **Indexes:** `{ actorId: 1, timestamp: -1 }`, `{ entityType: 1, entityId: 1, timestamp: -1 }`, `{ action: 1, timestamp: -1 }`, `{ timestamp: -1 }`.
+
+---
+
+## 3. Implemented Collections (Phase 3)
+
+### 3.1 `Companies` (`server/src/modules/companies/company.model.js`)
+
+| Field                    | Type       | Required | Constraints / Notes                                           |
+| :----------------------- | :--------- | :------- | :------------------------------------------------------------ |
+| `_id`                    | `ObjectId` | Yes      | Primary key                                                   |
+| `name`                   | `String`   | Yes      | Trimmed, 1–150 chars                                          |
+| `website`                | `String`   | No       | Trimmed, max 255 chars, validated `http://`/`https://` in API |
+| `industry`               | `String`   | No       | Trimmed, max 100 chars                                        |
+| `location`               | `Object`   | No       | `{ city, state, country }` (trimmed strings, `_id: false`)    |
+| `employeeCount`          | `Number`   | No       | `min: 0`, default `null`                                      |
+| `annualRevenue`          | `Number`   | No       | `min: 0`, default `null`                                      |
+| `companySize`            | `String`   | Yes      | Enum: `Small`, `Medium`, `Large` (default `Small`)            |
+| `status`                 | `String`   | Yes      | Enum: `Prospect`, `Customer`, `Inactive` (default `Prospect`) |
+| `intentScore`            | `Number`   | Yes      | `0–100`, default `0` (backend-controlled)                     |
+| `intentClassification`   | `String`   | Yes      | Enum: `Low`, `Medium`, `High` (default `Low`)                 |
+| `assignedTo`             | `ObjectId` | No       | Ref `Users`, default `null`                                   |
+| `createdBy`              | `ObjectId` | Yes      | Ref `Users`                                                   |
+| `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`)              |
+| `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                                           |
+
+**Indexes:** `{ name: 1 }`, `{ industry: 1 }`, `{ "location.city": 1, "location.state": 1, "location.country": 1 }`, `{ status: 1 }`, `{ companySize: 1 }`, `{ intentScore: -1 }`, `{ assignedTo: 1 }`, `{ archivedAt: 1, status: 1 }`.
