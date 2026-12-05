@@ -18,7 +18,7 @@ Roles: `admin`, `sales_manager`, `sales_representative`, `marketing_manager`.
 | View companies               | All             | Team          | Assigned           | Campaign          |
 | Create companies             | All             | Team          | No                 | No                |
 | Edit companies               | All             | Team          | Assigned           | No                |
-| Archive companies            | All             | Team          | No                 | No                |
+| Archive/restore companies    | All             | Team          | No                 | No                |
 | Archive/delete other records | All             | No            | No                 | No                |
 | Assign/reassign leads        | All             | Team          | No                 | No                |
 | View leads                   | All             | Team          | Assigned           | No                |

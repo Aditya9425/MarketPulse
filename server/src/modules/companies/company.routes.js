@@ -66,4 +66,12 @@ router.patch(
   companyController.archiveCompany
 );
 
+router.patch(
+  "/:id/restore",
+  authorizeCapability(CAPABILITIES.ARCHIVE_COMPANIES),
+  csrfProtection,
+  validateObjectIdParam("id"),
+  companyController.restoreCompany
+);
+
 export default router;

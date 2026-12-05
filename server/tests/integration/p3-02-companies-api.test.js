@@ -733,4 +733,121 @@ describe("P3-02 Company Backend APIs", () => {
       ).status
     ).toBe(404);
   });
+
+  it("restores archived companies for Admin & team-scoped Sales Manager, enforces RBAC, rejects active/nonexistent, and logs COMPANY_RESTORED", async () => {
+    const admin = usersById.get(String(adminId));
+    const managerA = usersById.get(String(managerAId));
+    const repA = usersById.get(String(repAId));
+    const marketing = usersById.get(String(marketingId));
+    const companyId = new mongoose.Types.ObjectId();
+
+    const makeDoc = (assignedTo, archivedAt) => ({
+      _id: companyId,
+      name: "Restorable Gems",
+      assignedTo,
+      createdBy: adminId,
+      archivedAt,
+      save: vi.fn().mockResolvedValue(true)
+    });
+
+    // Nonexistent company -> 404
+    const findByIdSpy = vi.spyOn(Company, "findById").mockResolvedValue(null);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/companies/${companyId}/restore`)
+          .set("Origin", ORIGIN)
+          .set("Cookie", authCookies(admin))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+      ).status
+    ).toBe(404);
+
+    // Invalid ObjectId -> 400
+    expect(
+      (
+        await request(app)
+          .patch("/api/v1/companies/bad-id/restore")
+          .set("Origin", ORIGIN)
+          .set("Cookie", authCookies(admin))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+      ).status
+    ).toBe(400);
+
+    // Already active -> 409
+    const activeDoc = makeDoc(repAId, null);
+    findByIdSpy.mockResolvedValue(activeDoc);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/companies/${companyId}/restore`)
+          .set("Origin", ORIGIN)
+          .set("Cookie", authCookies(admin))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+      ).status
+    ).toBe(409);
+
+    // Sales Rep & Marketing Manager -> 403
+    const archivedTeamDoc = makeDoc(repAId, new Date("2026-12-05T10:00:00.000Z"));
+    findByIdSpy.mockResolvedValue(archivedTeamDoc);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/companies/${companyId}/restore`)
+          .set("Origin", ORIGIN)
+          .set("Cookie", authCookies(repA))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/companies/${companyId}/restore`)
+          .set("Origin", ORIGIN)
+          .set("Cookie", authCookies(marketing))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+      ).status
+    ).toBe(403);
+
+    // Sales Manager A blocked from restoring repB's company -> 403
+    const archivedCrossTeamDoc = makeDoc(repBId, new Date("2026-12-05T10:00:00.000Z"));
+    findByIdSpy.mockResolvedValue(archivedCrossTeamDoc);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/companies/${companyId}/restore`)
+          .set("Origin", ORIGIN)
+          .set("Cookie", authCookies(managerA))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+      ).status
+    ).toBe(403);
+    expect(auditLogs).toHaveLength(0);
+
+    // Sales Manager A can restore team company -> 200, archivedAt reset to null, relationships preserved, audit logged
+    findByIdSpy
+      .mockResolvedValueOnce(archivedTeamDoc)
+      .mockReturnValueOnce(makeChainableFindOne({ ...archivedTeamDoc, archivedAt: null }));
+    const smRestore = await request(app)
+      .patch(`/api/v1/companies/${companyId}/restore`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(managerA))
+      .set("X-CSRF-Token", CSRF_TOKEN);
+    expect(smRestore.status).toBe(200);
+    expect(archivedTeamDoc.archivedAt).toBeNull();
+    expect(String(archivedTeamDoc.assignedTo)).toBe(String(repAId));
+    expect(String(archivedTeamDoc.createdBy)).toBe(String(adminId));
+    expect(auditLogs.some((a) => a.action === "COMPANY_RESTORED")).toBe(true);
+
+    // Admin can restore any archived company -> 200
+    const archivedAnyDoc = makeDoc(repBId, new Date("2026-12-05T10:00:00.000Z"));
+    findByIdSpy
+      .mockResolvedValueOnce(archivedAnyDoc)
+      .mockReturnValueOnce(makeChainableFindOne({ ...archivedAnyDoc, archivedAt: null }));
+    const adminRestore = await request(app)
+      .patch(`/api/v1/companies/${companyId}/restore`)
+      .set("Origin", ORIGIN)
+      .set("Cookie", authCookies(admin))
+      .set("X-CSRF-Token", CSRF_TOKEN);
+    expect(adminRestore.status).toBe(200);
+    expect(archivedAnyDoc.archivedAt).toBeNull();
+  });
 });

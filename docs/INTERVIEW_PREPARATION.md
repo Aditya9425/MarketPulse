@@ -1050,3 +1050,73 @@ Soft-archived companies (`DB-01`) disappeared from the active listing with no UI
 ### 15. Lessons Learned
 
 - Making soft-archived records inspectable via an explicit read-only view completes the `DB-01` lifecycle cleanly without compromising data integrity.
+
+---
+
+## Task P3-05.3: Unarchive / Restore Company (`PATCH /api/v1/companies/:id/restore`)
+
+**Completion Date:** 2026-12-05
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P3-05.3` — Implement Unarchive / Restore Company endpoint, RBAC-02 enforcement, audit logging, UI flow, and tests.
+- **Date:** 2026-12-05
+
+### 2. Problem Being Solved
+
+Authorized users (Admin and team-scoped Sales Manager) needed a controlled, auditable way to restore a soft-archived company back to Active status without losing relationships or audit history.
+
+### 3. Why the Implementation Was Needed
+
+- Completes the reversible soft-archive lifecycle approved for V1 while preserving `DB-01` data integrity (no hard deletion, no relationship loss, and full audit trail).
+
+### 4. Technical Concepts Involved
+
+- **State-Guard Conflict (`409 COMPANY_NOT_ARCHIVED`):** Prevents idempotent-looking confusion when attempting to restore an already-active company.
+- **Ownership-Before-State Check:** Verifies `canArchiveCompany(actor, company, { teamIds })` before checking `company.archivedAt`, preventing unauthorized callers from probing company archival state.
+- **Immutable Audit History:** Appends `COMPANY_RESTORED` alongside the preserved `COMPANY_ARCHIVED` record.
+
+### 5. Technologies and Libraries Used
+
+- Express 5, Mongoose 8, React 19, Vitest/Supertest/RTL, Playwright.
+
+### 6. Architecture and Data Flow
+
+`CompaniesPage (Archived) / CompanyDetailsPage -> ConfirmDialog -> restoreCompany() -> PATCH /api/v1/companies/:id/restore -> company.service.js (archivedAt = null + COMPANY_RESTORED audit log)`
+
+### 7. Implementation Explanation
+
+- Added `restoreCompany` across `company.service.js`, `company.controller.js`, `company.routes.js`, and client `companies.service.js`.
+- Added `Unarchive` button + `ConfirmDialog` to `CompaniesPage.jsx` (Archived view) and `CompanyDetailsPage.jsx`.
+
+### 8. Important Code and Design Decisions
+
+- **Reusing `CAPABILITIES.ARCHIVE_COMPANIES`:** Aligns restore permissions 1:1 with archive permissions (Admin `all`, Sales Manager `team`, Sales Rep/Marketing Manager `none`).
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Separate `RESTORE_COMPANIES` capability vs. `ARCHIVE_COMPANIES`:** Since restore is the exact inverse of archive with identical role/team scope, reusing `ARCHIVE_COMPANIES` avoids redundant permission matrix proliferation.
+
+### 10. Testing and Debugging Process
+
+- Verified backend Supertest (`404`, `400`, `409`, `403` for Rep/Marketing/cross-team Manager, `200` for team Manager/Admin, `COMPANY_RESTORED` audit log), RTL (cancel vs confirm, Archived-to-Active transition, RBAC), and Playwright E2E.
+
+### 11. Possible Technical Interview Questions
+
+1. Why check `canArchiveCompany` before checking `if (!company.archivedAt)` in `restoreCompany`?
+
+### 12. Detailed Answers
+
+1. Returning `409` to an unauthorized user would leak whether a company they don't own is active or archived. Enforcing ownership first (`403`) prevents state enumeration.
+
+### 13. Follow-up Questions
+
+- How are `COMPANY_ARCHIVED` and `COMPANY_RESTORED` events viewed? (In the Admin `/audit-logs` UI with full `before`/`after` snapshots.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Overwriting or deleting the original `COMPANY_ARCHIVED` audit entry. Audit logs are append-only, so `COMPANY_RESTORED` is recorded as a new event.
+
+### 15. Lessons Learned
+
+- Keeping soft-archive and restore symmetrical under `ARCHIVE_COMPANIES` and `ConfirmDialog` makes the lifecycle predictable and easy to reason about.

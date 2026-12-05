@@ -364,3 +364,43 @@ export async function archiveCompany({ companyId, actor, req }) {
     .populate("createdBy", "firstName lastName email")
     .lean();
 }
+
+/**
+ * Restore an archived company back to active status (archivedAt = null) with RBAC-02 and audit logging.
+ */
+export async function restoreCompany({ companyId, actor, req }) {
+  const company = await Company.findById(companyId);
+  if (!company) {
+    throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
+  }
+
+  const teamIds = actor.role === ROLES.SALES_MANAGER ? await getTeamMemberIds(actor._id) : [];
+
+  assertAuthorized(
+    canArchiveCompany(actor, company, { teamIds }),
+    "You do not have permission to restore this company"
+  );
+
+  if (!company.archivedAt) {
+    throw new ApiError(409, "COMPANY_NOT_ARCHIVED", "Company is already active");
+  }
+
+  const before = { archivedAt: company.archivedAt };
+  company.archivedAt = null;
+  await company.save();
+
+  await recordAuditLog({
+    actorId: actor._id,
+    action: "COMPANY_RESTORED",
+    entityType: "Company",
+    entityId: company._id,
+    before,
+    after: { archivedAt: null },
+    req
+  });
+
+  return Company.findById(company._id)
+    .populate("assignedTo", "firstName lastName email role")
+    .populate("createdBy", "firstName lastName email")
+    .lean();
+}

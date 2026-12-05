@@ -58,3 +58,12 @@ export const archiveCompany = asyncHandler(async (req, res) => {
   });
   res.status(200).json(new ApiResponse({ company }, "Company archived successfully"));
 });
+
+export const restoreCompany = asyncHandler(async (req, res) => {
+  const company = await companyService.restoreCompany({
+    companyId: req.params.id,
+    actor: req.user,
+    req
+  });
+  res.status(200).json(new ApiResponse({ company }, "Company restored successfully"));
+});

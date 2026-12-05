@@ -350,7 +350,7 @@ describe("Companies Management Frontend (RTL)", () => {
       screen.queryByRole("button", { name: /edit archived legacy gems/i })
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole("button", { name: /archive archived legacy gems/i })
+      screen.queryByRole("button", { name: /^archive archived legacy gems$/i })
     ).not.toBeInTheDocument();
 
     // Pagination in Archived view
@@ -361,7 +361,7 @@ describe("Companies Management Frontend (RTL)", () => {
       );
     });
 
-    // Open archived company details -> read-only
+    // Open archived company details -> read-only for Edit/Assign/Archive (Unarchive shown for Admin)
     await user.click(screen.getByRole("link", { name: /view archived legacy gems/i }));
     await waitFor(() => {
       expect(detailSpy).toHaveBeenCalledWith(archivedCompany._id, { includeArchived: true });
@@ -370,6 +370,84 @@ describe("Companies Management Frontend (RTL)", () => {
     expect(screen.queryByRole("button", { name: /^edit$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^assign$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^archive$/i })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^unarchive$/i })).toBeInTheDocument();
+  });
+
+  it("handles Unarchive confirmation, cancellation, RBAC visibility, and Archived-to-Active transition", async () => {
+    const user = userEvent.setup();
+    let isRestored = false;
+    const archivedCompany = {
+      ...SAMPLE_COMPANIES[0],
+      _id: "6751a2b3c4d5e6f7a8b9d099",
+      name: "Archived Legacy Gems",
+      archivedAt: "2026-12-05T12:00:00.000Z"
+    };
+
+    const getUserSpy = vi.spyOn(authService, "getCurrentUser").mockResolvedValue(ADMIN_USER);
+    vi.spyOn(companiesService, "listCompanies").mockImplementation(async (params) => {
+      if (params.archived) {
+        return {
+          companies: isRestored ? [] : [archivedCompany],
+          meta: { page: 1, limit: 20, total: isRestored ? 0 : 1, totalPages: 1 }
+        };
+      }
+      return {
+        companies: isRestored ? [{ ...archivedCompany, archivedAt: null }] : SAMPLE_COMPANIES,
+        meta: { page: 1, limit: 20, total: 1, totalPages: 1 }
+      };
+    });
+    const restoreSpy = vi.spyOn(companiesService, "restoreCompany").mockImplementation(async () => {
+      isRestored = true;
+      return { ...archivedCompany, archivedAt: null };
+    });
+
+    const { unmount } = renderApp("/companies");
+    await screen.findByText("Zaveri Heritage Jewels");
+    await user.click(screen.getByRole("button", { name: /^archived$/i }));
+    expect(await screen.findByText("Archived Legacy Gems")).toBeInTheDocument();
+
+    // Cancel does not restore
+    await user.click(screen.getByRole("button", { name: /unarchive archived legacy gems/i }));
+    const cancelDialog = await screen.findByRole("dialog");
+    await user.click(within(cancelDialog).getByRole("button", { name: /^cancel$/i }));
+    expect(restoreSpy).not.toHaveBeenCalled();
+
+    // Confirm restores and moves company back to Active
+    await user.click(screen.getByRole("button", { name: /unarchive archived legacy gems/i }));
+    const confirmDialog = await screen.findByRole("dialog");
+    await user.click(within(confirmDialog).getByRole("button", { name: /confirm unarchive/i }));
+    await waitFor(() => {
+      expect(restoreSpy).toHaveBeenCalledWith(archivedCompany._id);
+    });
+    expect(
+      await screen.findByText(/restored "archived legacy gems" to active/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText("Archived Legacy Gems")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^active$/i }));
+    expect(await screen.findByText("Archived Legacy Gems")).toBeInTheDocument();
+    unmount();
+
+    // Sales Rep & Marketing Manager cannot see Unarchive in Archived view
+    isRestored = false;
+    getUserSpy.mockResolvedValue(SALES_REP_USER);
+    const repRender = renderApp("/companies");
+    await screen.findByText("Zaveri Heritage Jewels");
+    await user.click(screen.getByRole("button", { name: /^archived$/i }));
+    await screen.findByText("Archived Legacy Gems");
+    expect(
+      screen.queryByRole("button", { name: /unarchive archived legacy gems/i })
+    ).not.toBeInTheDocument();
+    repRender.unmount();
+
+    getUserSpy.mockResolvedValue(MARKETING_USER);
+    renderApp("/companies");
+    await screen.findByText("Zaveri Heritage Jewels");
+    await user.click(screen.getByRole("button", { name: /^archived$/i }));
+    await screen.findByText("Archived Legacy Gems");
+    expect(
+      screen.queryByRole("button", { name: /unarchive archived legacy gems/i })
+    ).not.toBeInTheDocument();
   });
 
   it("enforces role-specific action visibility across Sales Manager, Sales Rep, and Marketing Manager", async () => {

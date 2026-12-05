@@ -56,6 +56,7 @@ All endpoints require `authenticate` (HTTP-only `mp_access_token` cookie). State
 | `PATCH` | `/companies/:id`         | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`, cannot change `assignedTo`)       | Updates editable company fields; logs `COMPANY_UPDATED`                         |
 | `PATCH` | `/companies/:id/assign`  | Yes  | `admin` (`all`), `sales_manager` (`team` — both current and target assignee must be in team)                     | Assigns/reassigns company to active sales user; logs `COMPANY_ASSIGNED`         |
 | `PATCH` | `/companies/:id/archive` | Yes  | `admin` (`all`), `sales_manager` (`team`)                                                                        | Soft-archives company (`archivedAt = now`); logs `COMPANY_ARCHIVED`             |
+| `PATCH` | `/companies/:id/restore` | Yes  | `admin` (`all`), `sales_manager` (`team`)                                                                        | Restores archived company (`archivedAt = null`); logs `COMPANY_RESTORED`        |
 
 ### Query Parameters (`GET /api/v1/companies`, `API-01`)
 
@@ -71,3 +72,4 @@ All endpoints require `authenticate` (HTTP-only `mp_access_token` cookie). State
 - **Invalid assignee:** Inactive or non-sales user (`marketing_manager`) returns `422 INVALID_ASSIGNEE`.
 - **Cross-scope / unauthorized access:** Returns `403 PERMISSION_DENIED` (capability) or `403 FORBIDDEN` (record ownership).
 - **Missing / archived company:** Returns `404 COMPANY_NOT_FOUND`.
+- **Already active on restore:** `PATCH /companies/:id/restore` returns `409 COMPANY_NOT_ARCHIVED` if the company is not archived.

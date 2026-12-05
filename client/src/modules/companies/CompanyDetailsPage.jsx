@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, ArrowLeft, Pencil, UserCheck } from "lucide-react";
+import { Archive, ArrowLeft, Pencil, RotateCcw, UserCheck } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog.jsx";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
@@ -8,7 +8,12 @@ import { usePermissions } from "../../hooks/usePermissions.js";
 import { normalizeApiError } from "../../services/api.js";
 import { CAPABILITIES, ROLES } from "../../utils/roles.js";
 import { listUsers } from "../users/users.service.js";
-import { archiveCompany, assignCompany, getCompanyById } from "./companies.service.js";
+import {
+  archiveCompany,
+  assignCompany,
+  getCompanyById,
+  restoreCompany
+} from "./companies.service.js";
 import { CompanyFormModal } from "./CompanyFormModal.jsx";
 import { IntentBadge } from "./IntentBadge.jsx";
 
@@ -51,7 +56,9 @@ export function CompanyDetailsPage() {
 
   const [editOpen, setEditOpen] = useState(false);
   const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
+  const [confirmRestoreOpen, setConfirmRestoreOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [restoring, setRestoring] = useState(false);
 
   const [salesUsers, setSalesUsers] = useState([]);
   const [assignTarget, setAssignTarget] = useState("");
@@ -124,6 +131,23 @@ export function CompanyDetailsPage() {
     }
   };
 
+  const handleRestore = async () => {
+    if (restoring || !company) return;
+    setRestoring(true);
+    setError("");
+    setBanner("");
+    try {
+      const restored = await restoreCompany(company._id);
+      setConfirmRestoreOpen(false);
+      setCompany(restored);
+      setBanner(`Restored "${restored.name}" to Active companies.`);
+    } catch (err) {
+      setError(normalizeApiError(err).message);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
   if (loading) {
     return <LoadingState message="Loading company details..." />;
   }
@@ -173,6 +197,17 @@ export function CompanyDetailsPage() {
             >
               <Archive size={16} aria-hidden="true" />
               <span>{archiving ? "Archiving..." : "Archive"}</span>
+            </button>
+          )}
+          {canArchive && company.archivedAt && (
+            <button
+              type="button"
+              className="mp-btn mp-btn-primary"
+              onClick={() => setConfirmRestoreOpen(true)}
+              disabled={restoring}
+            >
+              <RotateCcw size={16} aria-hidden="true" />
+              <span>{restoring ? "Restoring..." : "Unarchive"}</span>
             </button>
           )}
         </div>
@@ -357,6 +392,16 @@ export function CompanyDetailsPage() {
         danger
         onConfirm={handleArchive}
         onCancel={() => setConfirmArchiveOpen(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmRestoreOpen}
+        title="Unarchive Company"
+        message={`Restore "${company.name}"? It will return to Active companies and reappear in active listings.`}
+        confirmLabel="Confirm Unarchive"
+        confirming={restoring}
+        onConfirm={handleRestore}
+        onCancel={() => setConfirmRestoreOpen(false)}
       />
     </div>
   );

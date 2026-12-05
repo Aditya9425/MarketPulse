@@ -166,6 +166,17 @@ async function setupCompanyApiMocks(page, initialRoleUser = ADMIN_USER, startAut
       });
     }
 
+    if (pathname.endsWith("/restore") && method === "PATCH") {
+      const id = pathname.split("/").slice(-2)[0];
+      companies = companies.map((c) => (c._id === id ? { ...c, archivedAt: null } : c));
+      const updated = companies.find((c) => c._id === id);
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ success: true, data: { company: updated } })
+      });
+    }
+
     const id = pathname.split("/").pop();
     const includeArchived = url.searchParams.get("includeArchived") === "true";
     const found = companies.find((c) => c._id === id && (includeArchived || !c.archivedAt));
@@ -289,13 +300,25 @@ test.describe("MarketPulse Company Management E2E", () => {
     await expect(page).toHaveURL(/\/companies$/);
     await expect(page.getByText("Jaipur Royal Gems")).not.toBeVisible();
 
-    // Switch to Archived view and open read-only details
+    // Switch to Archived view, inspect read-only details, then Unarchive back to Active
     await page.getByRole("button", { name: /^archived$/i }).click();
     await expect(page.getByText("Jaipur Royal Gems")).toBeVisible();
     await page.getByRole("link", { name: /view jaipur royal gems/i }).click();
     await expect(page.getByText(/archived record:/i)).toBeVisible();
     await expect(page.getByRole("button", { name: /^edit$/i })).not.toBeVisible();
     await expect(page.getByRole("button", { name: /^archive$/i })).not.toBeVisible();
+
+    await page.getByRole("link", { name: /back to companies/i }).click();
+    await page.getByRole("button", { name: /^archived$/i }).click();
+    await page.getByRole("button", { name: /unarchive jaipur royal gems/i }).click();
+    const restoreDialog = page.getByRole("dialog");
+    await expect(restoreDialog).toBeVisible();
+    await restoreDialog.getByRole("button", { name: /confirm unarchive/i }).click();
+    await expect(page.getByText(/restored "jaipur royal gems" to active/i)).toBeVisible();
+    await expect(page.getByRole("link", { name: /view jaipur royal gems/i })).not.toBeVisible();
+
+    await page.getByRole("button", { name: /^active$/i }).click();
+    await expect(page.getByRole("link", { name: /view jaipur royal gems/i })).toBeVisible();
   });
 
   test("enforces role-specific UI restrictions for Sales Representative and verifies responsive + theme switching", async ({

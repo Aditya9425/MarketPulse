@@ -137,3 +137,12 @@
   - Added `client/src/components/common/ConfirmDialog.jsx` replacing native `window.confirm` dialogs.
   - Added `Active` / `Archived` segmented toggle on `CompaniesPage.jsx` and read-only archived banner/badge on `CompanyDetailsPage.jsx` (hiding Add, Edit, Assign, and Archive controls for archived records).
   - Expanded backend Supertest, frontend RTL, and Playwright E2E tests for active/archived isolation, RBAC, and `ConfirmDialog`.
+
+### [2026-12-05] Task P3-05.3: Unarchive / Restore Company (`PATCH /api/v1/companies/:id/restore`)
+
+- **Status:** Completed
+- **Approved Override:** User approved Unarchive/Restore functionality for V1, overriding the earlier permanent-archive restriction while preserving `DB-01` soft-archival and `RBAC-02` Option A scoping.
+- **Summary:**
+  - Implemented `PATCH /api/v1/companies/:id/restore` (`company.service.js`, `company.controller.js`, `company.routes.js`) enforcing `CAPABILITIES.ARCHIVE_COMPANIES` (Admin `all`, Sales Manager `team`; Sales Rep/Marketing Manager `403`), rejecting already-active companies (`409 COMPANY_NOT_ARCHIVED`), resetting `archivedAt = null` while preserving all relationships, and logging `COMPANY_RESTORED` without altering `COMPANY_ARCHIVED`.
+  - Added `restoreCompany` in `companies.service.js` and `Unarchive` + `ConfirmDialog` flows in `CompaniesPage.jsx` (Archived view) and `CompanyDetailsPage.jsx`.
+  - Added backend Supertest, frontend RTL, and Playwright E2E tests, and updated `API_DOCUMENTATION.md`, `openapi.yaml`, `SECURITY_AND_RBAC.md`, `MARKETPULSE_CONTEXT.md`, and `INTERVIEW_PREPARATION.md`.

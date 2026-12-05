@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, Building2, Eye, Pencil, Plus, Search } from "lucide-react";
+import { Archive, Building2, Eye, Pencil, Plus, RotateCcw, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog.jsx";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
@@ -12,7 +12,8 @@ import {
   archiveCompany,
   COMPANY_SIZES,
   COMPANY_STATUSES,
-  listCompanies
+  listCompanies,
+  restoreCompany
 } from "./companies.service.js";
 import { CompanyFormModal } from "./CompanyFormModal.jsx";
 import { IntentBadge } from "./IntentBadge.jsx";
@@ -58,7 +59,9 @@ export function CompaniesPage() {
 
   const [modalState, setModalState] = useState({ open: false, mode: "create", company: null });
   const [confirmArchiveTarget, setConfirmArchiveTarget] = useState(null);
+  const [confirmRestoreTarget, setConfirmRestoreTarget] = useState(null);
   const [archivingId, setArchivingId] = useState(null);
+  const [restoringId, setRestoringId] = useState(null);
 
   const isArchivedView = viewMode === "archived";
 
@@ -133,6 +136,25 @@ export function CompaniesPage() {
       setError(normalizeApiError(err).message);
     } finally {
       setArchivingId(null);
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    const company = confirmRestoreTarget;
+    if (!company || restoringId) return;
+
+    setRestoringId(company._id);
+    setBanner("");
+    setError("");
+    try {
+      await restoreCompany(company._id);
+      setConfirmRestoreTarget(null);
+      setBanner(`Restored "${company.name}" to Active companies.`);
+      await fetchCompanies();
+    } catch (err) {
+      setError(normalizeApiError(err).message);
+    } finally {
+      setRestoringId(null);
     }
   };
 
@@ -441,6 +463,21 @@ export function CompaniesPage() {
                             <span>{archivingId === company._id ? "Archiving..." : "Archive"}</span>
                           </button>
                         )}
+
+                        {canArchive && isArchivedView && (
+                          <button
+                            type="button"
+                            className="mp-btn mp-btn-sm"
+                            disabled={restoringId === company._id}
+                            onClick={() => setConfirmRestoreTarget(company)}
+                            aria-label={`Unarchive ${company.name}`}
+                          >
+                            <RotateCcw size={14} aria-hidden="true" />
+                            <span>
+                              {restoringId === company._id ? "Restoring..." : "Unarchive"}
+                            </span>
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -496,6 +533,20 @@ export function CompaniesPage() {
         danger
         onConfirm={handleConfirmArchive}
         onCancel={() => setConfirmArchiveTarget(null)}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmRestoreTarget)}
+        title="Unarchive Company"
+        message={
+          confirmRestoreTarget
+            ? `Restore "${confirmRestoreTarget.name}"? It will return to Active companies and reappear in active listings.`
+            : ""
+        }
+        confirmLabel="Confirm Unarchive"
+        confirming={Boolean(restoringId)}
+        onConfirm={handleConfirmRestore}
+        onCancel={() => setConfirmRestoreTarget(null)}
       />
     </div>
   );

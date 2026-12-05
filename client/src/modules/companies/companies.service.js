@@ -43,3 +43,8 @@ export async function archiveCompany(companyId) {
   const response = await api.patch(`/companies/${companyId}/archive`);
   return response.data.data.company;
 }
+
+export async function restoreCompany(companyId) {
+  const response = await api.patch(`/companies/${companyId}/restore`);
+  return response.data.data.company;
+}
