@@ -126,7 +126,7 @@ export function CompanyDetailsPage() {
   };
 
   if (loading) {
-    return <LoadingState label="Loading company details..." />;
+    return <LoadingState message="Loading company details..." />;
   }
 
   if (error || !company) {

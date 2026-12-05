@@ -296,7 +296,7 @@ export function CompaniesPage() {
       {error && <ErrorState message={error} onRetry={fetchCompanies} />}
 
       {loading ? (
-        <LoadingState label="Loading companies..." />
+        <LoadingState message="Loading companies..." />
       ) : companies.length === 0 ? (
         <div className="mp-card mp-empty-state">
           <Building2 size={24} aria-hidden="true" />

@@ -110,3 +110,13 @@
   - Added `client/src/hooks/useDebounce.js` (300ms) and `client/src/modules/companies/companies.service.js` integrating all 6 `/api/v1/companies` endpoints.
   - Implemented `CompaniesPage.jsx`, `CompanyFormModal.jsx` (reusable create/edit without exposing server-owned fields), `CompanyDetailsPage.jsx` (live profile, intent, assignment, and clean Phase 4–9 placeholder panels), and `IntentBadge.jsx`.
   - Wired `/companies` and `/companies/:id` in `client/src/app/router.jsx`, added `Companies` sidebar link in `DashboardLayout.jsx`, and extended `client/src/styles/globals.css` with responsive grid/detail utilities.
+
+### [2026-12-05] Task P3-05: Frontend Testing, Playwright E2E & Phase 3 Finalization
+
+- **Status:** Completed
+- **Summary:**
+  - Added comprehensive RTL tests in `client/tests/CompaniesPage.test.jsx` covering loading, listing, empty state, API error + retry, 300ms search debounce, filters, sorting, server-side pagination, modal validation, duplicate-submit prevention, partial location edit, assignment, archival, and all 4 RBAC-02 Option A roles.
+  - Fixed a `LoadingState` prop bug (`label=` -> `message=`) in `CompaniesPage.jsx` and `CompanyDetailsPage.jsx` discovered during RTL testing.
+  - Added Playwright E2E tests in `e2e/companies.spec.js` covering Admin end-to-end company lifecycle, Sales Rep role restrictions, Light/Dark theme switching, and Desktop/Tablet/Mobile responsive viewports.
+  - Evaluated Sales Manager assignment UX: kept the ObjectId fallback in `P3-04` without altering `P3-02` contracts unapproved, and documented the proposed `GET /api/v1/companies/assignable-users` endpoint for user approval.
+  - Verified all client (29/29), server (66/66, 4 skipped), E2E (6/6), lint, format, and production builds pass. Phase 3 is complete.

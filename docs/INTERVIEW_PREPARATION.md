@@ -838,3 +838,76 @@ Users needed a responsive, theme-adaptive UI to browse, search, filter, sort, pa
 ### 15. Lessons Learned
 
 - Stripping empty query parameters at the service boundary and debouncing text filters keeps server-side pagination predictable and fast.
+
+---
+
+## Task P3-05: Frontend Testing, Playwright E2E & Phase 3 Finalization
+
+**Completion Date:** 2026-12-05
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P3-05` — Add comprehensive RTL and Playwright E2E tests for Company Management, verify responsive/theme behavior, and finalize Phase 3.
+- **Date:** 2026-12-05
+
+### 2. Problem Being Solved
+
+Phase 3 needed automated frontend component/workflow tests (RTL) and end-to-end browser verification (Playwright) across roles, themes, and responsive viewports before closing Company Management.
+
+### 3. Why the Implementation Was Needed
+
+- Verifies real user flows (search debounce, modal validation, duplicate-submit protection, partial location edits, archival confirmation, and role-based UI visibility) in both jsdom and Chromium.
+
+### 4. Technical Concepts Involved
+
+- **RTL Async & Debounce Testing:** Uses `waitFor` and `userEvent` to verify 300ms debounced API calls, in-flight button disabling, and error-retry recovery.
+- **Stateful Playwright Route Interception:** Simulates `auth/me`, `auth/login`, and `/api/v1/companies*` transitions in-memory so E2E tests run deterministically without touching production or development MongoDB.
+- **Viewport Overflow Verification:** Checks `document.documentElement.scrollWidth <= document.documentElement.clientWidth` at Desktop (`1280x800`), Tablet (`768x1024`), and Mobile (`390x844`).
+
+### 5. Technologies and Libraries Used
+
+- Vitest 4, React Testing Library, `@testing-library/user-event`, Playwright (Chromium).
+
+### 6. Architecture and Data Flow
+
+`Playwright Chromium -> Vite Dev Server (5173) -> Intercepted /api/v1/* -> React Router -> CompaniesPage / CompanyDetailsPage`
+
+### 7. Implementation Explanation
+
+- `client/tests/CompaniesPage.test.jsx`: Added 5 comprehensive RTL test suites covering all 4 roles and every Company workflow.
+- `e2e/companies.spec.js`: Added 2 Playwright E2E suites covering full Admin CRUD/assign/archive, Sales Rep restrictions, Light/Dark themes, and Desktop/Tablet/Mobile viewports.
+- Fixed `LoadingState` prop (`label` -> `message`) in `CompaniesPage.jsx` and `CompanyDetailsPage.jsx`.
+
+### 8. Important Code and Design Decisions
+
+- **Preserving `P3-02` API Contract:** Did not add a new backend endpoint for Sales Manager user dropdowns without user approval; documented `GET /api/v1/companies/assignable-users` as a clean, least-privilege proposal.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Mocked E2E API routes vs. live backend E2E:** Intercepting `/api/v1/*` in Playwright guarantees deterministic CI execution with zero dependency on live Atlas credentials, complementing the backend Supertest suite.
+
+### 10. Testing and Debugging Process
+
+- RTL testing caught the `LoadingState` `label` vs. `message` prop mismatch; Playwright testing caught `auth/me` initially returning `200` on `/login` before login was submitted. Both were resolved and re-verified.
+
+### 11. Possible Technical Interview Questions
+
+1. How do you test debounced search inputs reliably in React Testing Library?
+2. Why is `scrollWidth <= clientWidth` a useful automated responsive check in Playwright?
+
+### 12. Detailed Answers
+
+1. Assert with `waitFor(..., { timeout })` that the API spy is called with the final search term after the debounce window rather than immediately on the first keystroke.
+2. It objectively detects horizontal page-level overflow bugs on narrow mobile viewports (`390px`) without brittle pixel-snapshot comparisons.
+
+### 13. Follow-up Questions
+
+- How would you implement `GET /api/v1/companies/assignable-users` securely? (Return only `_id, firstName, lastName, role` for active sales users, scoped to `teamIds` for Sales Managers and all active sales users for Admins.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Passing `label` to a component that expects `message` — silently falls back to default text unless caught by explicit RTL assertions.
+
+### 15. Lessons Learned
+
+- Writing thorough RTL and E2E tests uncovers subtle prop mismatches and auth-redirect timing assumptions that manual happy-path checks can miss.
