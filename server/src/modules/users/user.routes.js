@@ -13,6 +13,13 @@ import {
 
 const router = Router();
 
+router.get(
+  "/assignable",
+  authenticate,
+  authorize(ROLES.ADMIN, ROLES.SALES_MANAGER),
+  userController.listAssignableUsers
+);
+
 router.use(authenticate, authorize(ROLES.ADMIN));
 
 router.get("/", validate(listUsersQuerySchema, "query"), userController.listUsers);

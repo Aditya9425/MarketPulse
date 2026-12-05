@@ -1,4 +1,5 @@
 import { ROLES } from "../../constants/roles.js";
+import { getTeamMemberIds } from "../../services/authorization/ownership.service.js";
 import ApiError from "../../utils/ApiError.js";
 import { generateTemporaryPassword, hashPassword } from "../../utils/password.js";
 import RefreshToken from "../auth/refreshToken.model.js";
@@ -193,4 +194,27 @@ export async function resetUserPassword({ userId, actor, req }) {
     user: target.toJSON(),
     temporaryPassword
   };
+}
+
+const ASSIGNABLE_ROLES = [ROLES.ADMIN, ROLES.SALES_MANAGER, ROLES.SALES_REPRESENTATIVE];
+
+/**
+ * List active sales-eligible users that the actor is permitted to assign companies or leads to.
+ * Admin receives all active eligible users; Sales Manager receives only active team members.
+ */
+export async function listAssignableUsers(actor) {
+  const filter = {
+    isActive: true,
+    role: { $in: ASSIGNABLE_ROLES }
+  };
+
+  if (actor.role === ROLES.SALES_MANAGER) {
+    const teamIds = await getTeamMemberIds(actor._id);
+    filter._id = { $in: teamIds };
+  }
+
+  return User.find(filter)
+    .select("_id firstName lastName email role managerId")
+    .sort({ firstName: 1, lastName: 1 })
+    .lean();
 }

@@ -2,6 +2,11 @@ import ApiResponse from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import * as userService from "./user.service.js";
 
+export const listAssignableUsers = asyncHandler(async (req, res) => {
+  const users = await userService.listAssignableUsers(req.user);
+  res.status(200).json(new ApiResponse({ users }, "Assignable users retrieved"));
+});
+
 export const listUsers = asyncHandler(async (req, res) => {
   const result = await userService.listUsers(req.validated.query);
   res.status(200).json(new ApiResponse({ users: result.items }, "Users retrieved", result.meta));

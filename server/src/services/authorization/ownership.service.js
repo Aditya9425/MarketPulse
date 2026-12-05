@@ -175,6 +175,72 @@ export function canAccessContact(
 }
 
 /**
+ * Check whether an actor can create or update a contact for a given company under RBAC-02.
+ */
+export function canManageContact(actor, company, { teamIds = [] } = {}) {
+  const scope = getRoleScope(actor.role, CAPABILITIES.MANAGE_CONTACTS);
+  const companyAssignedTo = idString(company?.assignedTo);
+
+  switch (scope) {
+    case SCOPES.ALL:
+      return true;
+    case SCOPES.TEAM:
+      return Boolean(companyAssignedTo && teamIds.includes(companyAssignedTo));
+    case SCOPES.ASSIGNED_COMPANIES:
+      return Boolean(companyAssignedTo && companyAssignedTo === idString(actor));
+    default:
+      return false;
+  }
+}
+
+/**
+ * Check whether an actor can create a lead for a given company and assignee under RBAC-02.
+ */
+export function canCreateLead(actor, company, { assignedTo = null, teamIds = [] } = {}) {
+  const scope = getRoleScope(actor.role, CAPABILITIES.CREATE_UPDATE_LEADS);
+  const companyAssignedTo = idString(company?.assignedTo);
+  const targetAssignee = idString(assignedTo);
+
+  switch (scope) {
+    case SCOPES.ALL:
+      return true;
+    case SCOPES.TEAM:
+      return Boolean(
+        companyAssignedTo &&
+        teamIds.includes(companyAssignedTo) &&
+        (!targetAssignee || teamIds.includes(targetAssignee))
+      );
+    case SCOPES.ASSIGNED:
+      return Boolean(
+        companyAssignedTo &&
+        companyAssignedTo === idString(actor) &&
+        (!targetAssignee || targetAssignee === idString(actor))
+      );
+    default:
+      return false;
+  }
+}
+
+/**
+ * Check whether an actor can update, transition status, or add notes on a lead under RBAC-02.
+ */
+export function canModifyLead(actor, lead, { teamIds = [] } = {}) {
+  const scope = getRoleScope(actor.role, CAPABILITIES.CREATE_UPDATE_LEADS);
+  const assignedTo = idString(lead?.assignedTo);
+
+  switch (scope) {
+    case SCOPES.ALL:
+      return true;
+    case SCOPES.TEAM:
+      return Boolean(assignedTo && teamIds.includes(assignedTo));
+    case SCOPES.ASSIGNED:
+      return Boolean(assignedTo && assignedTo === idString(actor));
+    default:
+      return false;
+  }
+}
+
+/**
  * Check whether an actor can access or manage a task record under RBAC-02.
  */
 export function canAccessTask(actor, task, { teamIds = [] } = {}) {

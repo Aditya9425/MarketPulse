@@ -10,6 +10,8 @@ import { errorHandler } from "./middleware/errorHandler.js";
 import healthRoutes from "./modules/health/health.routes.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import companyRoutes from "./modules/companies/company.routes.js";
+import contactRoutes from "./modules/contacts/contact.routes.js";
+import leadRoutes from "./modules/leads/lead.routes.js";
 import userRoutes from "./modules/users/user.routes.js";
 import auditRoutes from "./modules/audit/audit.routes.js";
 
@@ -33,6 +35,8 @@ export function createApp() {
   app.use("/api/v1/auth", authRoutes);
   app.use("/api/v1/users", userRoutes);
   app.use("/api/v1/companies", companyRoutes);
+  app.use("/api/v1/contacts", contactRoutes);
+  app.use("/api/v1/leads", leadRoutes);
   app.use("/api/v1/audit-logs", auditRoutes);
 
   app.use(notFound);
