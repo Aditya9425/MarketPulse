@@ -17,8 +17,10 @@ export async function listCompanies(params = {}) {
   };
 }
 
-export async function getCompanyById(companyId) {
-  const response = await api.get(`/companies/${companyId}`);
+export async function getCompanyById(companyId, { includeArchived = false } = {}) {
+  const response = await api.get(`/companies/${companyId}`, {
+    params: includeArchived ? { includeArchived: true } : undefined
+  });
   return response.data.data.company;
 }
 

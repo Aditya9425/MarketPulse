@@ -128,3 +128,12 @@
   - Fixed Actions column wrapping in `CompaniesPage.jsx` by adopting `.mp-col-actions`, `.mp-row-actions` (`flex-wrap: nowrap`), and uniform `.mp-btn.mp-btn-sm` + `.mp-btn-danger-subtle` styling.
   - Added `.mp-select` matching `.mp-input` (`height: 2.375rem`), `.mp-page-header`, `.mp-card-header`, `.mp-table-footer`, `.mp-badge-success`/`.mp-badge-warning`, `.mp-cell-truncate`, `.mp-assign-row`, and `min-width: 0` on `.mp-dashboard-main` and `.mp-filter-grid .mp-field` in `client/src/styles/globals.css`.
   - Updated `CompaniesPage.test.jsx` and `e2e/companies.spec.js` with bounding-box alignment assertions for Actions buttons and filter controls.
+
+### [2026-12-05] Task P3-05.2: Archived Companies Visibility & In-App ConfirmDialog
+
+- **Status:** Completed
+- **Summary:**
+  - Added approved `GET /api/v1/companies?archived=true|false` and `GET /api/v1/companies/:id?includeArchived=true|false` query parameters (`company.validation.js`, `company.routes.js`, `company.controller.js`, `company.service.js`), preserving `RBAC-02` Option A scoping, `DB-01` read-only soft-archival (no restore/delete/edit), and updating `docs/API_DOCUMENTATION.md` and `docs/openapi.yaml`.
+  - Added `client/src/components/common/ConfirmDialog.jsx` replacing native `window.confirm` dialogs.
+  - Added `Active` / `Archived` segmented toggle on `CompaniesPage.jsx` and read-only archived banner/badge on `CompanyDetailsPage.jsx` (hiding Add, Edit, Assign, and Archive controls for archived records).
+  - Expanded backend Supertest, frontend RTL, and Playwright E2E tests for active/archived isolation, RBAC, and `ConfirmDialog`.

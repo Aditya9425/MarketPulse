@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Archive, Building2, Eye, Pencil, Plus, Search } from "lucide-react";
 import { Link } from "react-router-dom";
+import { ConfirmDialog } from "../../components/common/ConfirmDialog.jsx";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
 import { LoadingState } from "../../components/common/LoadingState.jsx";
 import { useDebounce } from "../../hooks/useDebounce.js";
@@ -42,6 +43,7 @@ export function CompaniesPage() {
   const [banner, setBanner] = useState("");
 
   const [page, setPage] = useState(1);
+  const [viewMode, setViewMode] = useState("active");
   const [search, setSearch] = useState("");
   const [industry, setIndustry] = useState("");
   const [location, setLocation] = useState("");
@@ -55,7 +57,10 @@ export function CompaniesPage() {
   const debouncedLocation = useDebounce(location, 300);
 
   const [modalState, setModalState] = useState({ open: false, mode: "create", company: null });
+  const [confirmArchiveTarget, setConfirmArchiveTarget] = useState(null);
   const [archivingId, setArchivingId] = useState(null);
+
+  const isArchivedView = viewMode === "archived";
 
   const fetchCompanies = useCallback(async () => {
     setLoading(true);
@@ -64,6 +69,7 @@ export function CompaniesPage() {
       const result = await listCompanies({
         page,
         limit: 20,
+        archived: isArchivedView,
         search: debouncedSearch.trim(),
         industry: debouncedIndustry.trim(),
         location: debouncedLocation.trim(),
@@ -81,6 +87,7 @@ export function CompaniesPage() {
     }
   }, [
     page,
+    isArchivedView,
     debouncedSearch,
     debouncedIndustry,
     debouncedLocation,
@@ -110,20 +117,16 @@ export function CompaniesPage() {
     setPage(1);
   };
 
-  const handleArchive = async (company) => {
-    if (archivingId) return;
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(`Archive "${company.name}"? It will be hidden from active listings.`)
-    ) {
-      return;
-    }
+  const handleConfirmArchive = async () => {
+    const company = confirmArchiveTarget;
+    if (!company || archivingId) return;
 
     setArchivingId(company._id);
     setBanner("");
     setError("");
     try {
       await archiveCompany(company._id);
+      setConfirmArchiveTarget(null);
       setBanner(`Archived "${company.name}".`);
       await fetchCompanies();
     } catch (err) {
@@ -150,16 +153,43 @@ export function CompaniesPage() {
           </p>
         </div>
 
-        {canCreate && (
-          <button
-            type="button"
-            className="mp-btn mp-btn-primary"
-            onClick={() => setModalState({ open: true, mode: "create", company: null })}
-          >
-            <Plus size={16} aria-hidden="true" />
-            <span>Add Company</span>
-          </button>
-        )}
+        <div className="mp-action-group">
+          <div className="mp-theme-group" role="group" aria-label="Company view mode">
+            <button
+              type="button"
+              className={`mp-theme-btn${!isArchivedView ? " mp-theme-btn-active" : ""}`}
+              aria-pressed={!isArchivedView}
+              onClick={() => {
+                setViewMode("active");
+                setPage(1);
+              }}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              className={`mp-theme-btn${isArchivedView ? " mp-theme-btn-active" : ""}`}
+              aria-pressed={isArchivedView}
+              onClick={() => {
+                setViewMode("archived");
+                setPage(1);
+              }}
+            >
+              Archived
+            </button>
+          </div>
+
+          {canCreate && !isArchivedView && (
+            <button
+              type="button"
+              className="mp-btn mp-btn-primary"
+              onClick={() => setModalState({ open: true, mode: "create", company: null })}
+            >
+              <Plus size={16} aria-hidden="true" />
+              <span>Add Company</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {banner && (
@@ -298,9 +328,11 @@ export function CompaniesPage() {
       ) : companies.length === 0 ? (
         <div className="mp-card mp-empty-state">
           <Building2 size={24} aria-hidden="true" />
-          <h3>No companies found</h3>
+          <h3>{isArchivedView ? "No archived companies found" : "No companies found"}</h3>
           <p className="mp-text-muted">
-            No active companies match your current permissions or filter criteria.
+            {isArchivedView
+              ? "No archived companies match your current permissions or filter criteria."
+              : "No active companies match your current permissions or filter criteria."}
           </p>
         </div>
       ) : (
@@ -323,7 +355,11 @@ export function CompaniesPage() {
                   <tr key={company._id}>
                     <td className="mp-cell-company">
                       <Link
-                        to={`/companies/${company._id}`}
+                        to={
+                          isArchivedView
+                            ? `/companies/${company._id}?includeArchived=true`
+                            : `/companies/${company._id}`
+                        }
                         className="mp-link mp-cell-truncate"
                         style={{ display: "block" }}
                         title={company.name}
@@ -352,7 +388,12 @@ export function CompaniesPage() {
                     </td>
                     <td className="mp-cell-nowrap">{company.companySize || "—"}</td>
                     <td className="mp-cell-nowrap">
-                      <span className="mp-badge">{company.status}</span>
+                      <div className="mp-action-group">
+                        <span className="mp-badge">{company.status}</span>
+                        {company.archivedAt && (
+                          <span className="mp-badge mp-badge-warning">Archived</span>
+                        )}
+                      </div>
                     </td>
                     <td className="mp-cell-nowrap">
                       <IntentBadge
@@ -364,7 +405,11 @@ export function CompaniesPage() {
                     <td className="mp-col-actions">
                       <div className="mp-row-actions">
                         <Link
-                          to={`/companies/${company._id}`}
+                          to={
+                            isArchivedView
+                              ? `/companies/${company._id}?includeArchived=true`
+                              : `/companies/${company._id}`
+                          }
                           className="mp-btn mp-btn-sm"
                           aria-label={`View ${company.name}`}
                         >
@@ -372,7 +417,7 @@ export function CompaniesPage() {
                           <span>View</span>
                         </Link>
 
-                        {canEdit && (
+                        {canEdit && !isArchivedView && (
                           <button
                             type="button"
                             className="mp-btn mp-btn-sm"
@@ -384,12 +429,12 @@ export function CompaniesPage() {
                           </button>
                         )}
 
-                        {canArchive && (
+                        {canArchive && !isArchivedView && (
                           <button
                             type="button"
                             className="mp-btn mp-btn-sm mp-btn-danger-subtle"
                             disabled={archivingId === company._id}
-                            onClick={() => handleArchive(company)}
+                            onClick={() => setConfirmArchiveTarget(company)}
                             aria-label={`Archive ${company.name}`}
                           >
                             <Archive size={14} aria-hidden="true" />
@@ -436,6 +481,21 @@ export function CompaniesPage() {
         company={modalState.company}
         onClose={() => setModalState({ open: false, mode: "create", company: null })}
         onSaved={handleModalSaved}
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(confirmArchiveTarget)}
+        title="Archive Company"
+        message={
+          confirmArchiveTarget
+            ? `Archive "${confirmArchiveTarget.name}"? It will be moved to Archived companies and hidden from active listings.`
+            : ""
+        }
+        confirmLabel="Confirm Archive"
+        confirming={Boolean(archivingId)}
+        danger
+        onConfirm={handleConfirmArchive}
+        onCancel={() => setConfirmArchiveTarget(null)}
       />
     </div>
   );

@@ -48,18 +48,19 @@ All endpoints require `authenticate` + `authorize("admin")`.
 
 All endpoints require `authenticate` (HTTP-only `mp_access_token` cookie). State-changing `POST`/`PATCH` endpoints require `csrfProtection` (`mp_csrf_token` cookie + `X-CSRF-Token` header + Origin allowlist). Archived companies (`archivedAt != null`) are excluded from all standard list, detail, update, assign, and archive operations (`DB-01`).
 
-| Method  | Endpoint                 | CSRF | Role / Ownership Scope (`RBAC-02` Option A)                                                                      | Description                                                                |
-| :------ | :----------------------- | :--- | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------- |
-| `POST`  | `/companies`             | Yes  | `admin` (`all`), `sales_manager` (`team`; defaults `assignedTo` to self if omitted)                              | Creates a company; validates active sales assignee; logs `COMPANY_CREATED` |
-| `GET`   | `/companies`             | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`), `marketing_manager` (`campaign`) | Lists active companies with search, filters, sorting, and pagination       |
-| `GET`   | `/companies/:id`         | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`), `marketing_manager` (`campaign`) | Returns active company profile (`404` if missing or archived)              |
-| `PATCH` | `/companies/:id`         | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`, cannot change `assignedTo`)       | Updates editable company fields; logs `COMPANY_UPDATED`                    |
-| `PATCH` | `/companies/:id/assign`  | Yes  | `admin` (`all`), `sales_manager` (`team` — both current and target assignee must be in team)                     | Assigns/reassigns company to active sales user; logs `COMPANY_ASSIGNED`    |
-| `PATCH` | `/companies/:id/archive` | Yes  | `admin` (`all`), `sales_manager` (`team`)                                                                        | Soft-archives company (`archivedAt = now`); logs `COMPANY_ARCHIVED`        |
+| Method  | Endpoint                 | CSRF | Role / Ownership Scope (`RBAC-02` Option A)                                                                      | Description                                                                     |
+| :------ | :----------------------- | :--- | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------ |
+| `POST`  | `/companies`             | Yes  | `admin` (`all`), `sales_manager` (`team`; defaults `assignedTo` to self if omitted)                              | Creates a company; validates active sales assignee; logs `COMPANY_CREATED`      |
+| `GET`   | `/companies`             | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`), `marketing_manager` (`campaign`) | Lists companies (`archived=false` default; `archived=true` for archived-only)   |
+| `GET`   | `/companies/:id`         | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`), `marketing_manager` (`campaign`) | Returns company profile (`includeArchived=true` allows read-only archived view) |
+| `PATCH` | `/companies/:id`         | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`, cannot change `assignedTo`)       | Updates editable company fields; logs `COMPANY_UPDATED`                         |
+| `PATCH` | `/companies/:id/assign`  | Yes  | `admin` (`all`), `sales_manager` (`team` — both current and target assignee must be in team)                     | Assigns/reassigns company to active sales user; logs `COMPANY_ASSIGNED`         |
+| `PATCH` | `/companies/:id/archive` | Yes  | `admin` (`all`), `sales_manager` (`team`)                                                                        | Soft-archives company (`archivedAt = now`); logs `COMPANY_ARCHIVED`             |
 
 ### Query Parameters (`GET /api/v1/companies`, `API-01`)
 
 - **Pagination:** `page` (int `>= 1`, default `1`), `limit` (int `1..100`, default `20`). Returns `meta: { page, limit, total, totalPages }`.
+- **Archival Filter:** `archived` (`"false"` | `"true"`, default `"false"`). `"false"` returns active companies (`archivedAt: null`); `"true"` returns archived companies (`archivedAt != null`). `GET /companies/:id` supports `includeArchived` (`"false"` | `"true"`, default `"false"`).
 - **Search & Filters:** `search` (case-insensitive across `name`, `industry`, `website`, `location.city`, `location.country`), `industry` (case-insensitive), `location` (case-insensitive across `city`, `state`, `country`), `companySize` (`Small` | `Medium` | `Large`), `status` (`Prospect` | `Customer` | `Inactive`).
 - **Sorting (allowlisted):** `sortBy` (`intentScore` | `annualRevenue` | `createdAt` | `name`, default `createdAt`), `sortOrder` (`asc` | `desc`, default `desc`).
 

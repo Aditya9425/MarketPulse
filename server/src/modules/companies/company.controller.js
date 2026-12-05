@@ -24,6 +24,7 @@ export const listCompanies = asyncHandler(async (req, res) => {
 export const getCompanyById = asyncHandler(async (req, res) => {
   const company = await companyService.getCompanyById({
     companyId: req.params.id,
+    includeArchived: Boolean(req.validated?.query?.includeArchived),
     actor: req.user
   });
   res.status(200).json(new ApiResponse({ company }, "Company retrieved"));

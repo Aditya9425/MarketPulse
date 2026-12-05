@@ -102,10 +102,11 @@ async function setupCompanyApiMocks(page, initialRoleUser = ADMIN_USER, startAut
     const method = req.method();
 
     if (pathname.endsWith("/companies") && method === "GET") {
+      const archivedParam = url.searchParams.get("archived") === "true";
       const search = (url.searchParams.get("search") || "").toLowerCase();
       const status = url.searchParams.get("status") || "";
       const filtered = companies.filter((c) => {
-        if (c.archivedAt) return false;
+        if (archivedParam ? !c.archivedAt : Boolean(c.archivedAt)) return false;
         if (search && !c.name.toLowerCase().includes(search)) return false;
         if (status && c.status !== status) return false;
         return true;
@@ -166,7 +167,8 @@ async function setupCompanyApiMocks(page, initialRoleUser = ADMIN_USER, startAut
     }
 
     const id = pathname.split("/").pop();
-    const found = companies.find((c) => c._id === id && !c.archivedAt);
+    const includeArchived = url.searchParams.get("includeArchived") === "true";
+    const found = companies.find((c) => c._id === id && (includeArchived || !c.archivedAt));
     if (!found) {
       return route.fulfill({
         status: 404,
@@ -217,7 +219,6 @@ test.describe("MarketPulse Company Management E2E", () => {
     page
   }) => {
     await setupCompanyApiMocks(page, ADMIN_USER, false);
-    page.on("dialog", (dialog) => dialog.accept());
 
     // 1. Login
     await page.goto(`${DASHBOARD_URL}/login`);
@@ -280,10 +281,21 @@ test.describe("MarketPulse Company Management E2E", () => {
     await page.getByRole("button", { name: /^assign$/i }).click();
     await expect(page.getByText(/company assignment updated/i)).toBeVisible();
 
-    // 8. Archive company
+    // 8. Archive company via accessible ConfirmDialog, then verify it moves from Active to Archived
     await page.getByRole("button", { name: /^archive$/i }).click();
+    const confirmDialog = page.getByRole("dialog");
+    await expect(confirmDialog).toBeVisible();
+    await confirmDialog.getByRole("button", { name: /confirm archive/i }).click();
     await expect(page).toHaveURL(/\/companies$/);
     await expect(page.getByText("Jaipur Royal Gems")).not.toBeVisible();
+
+    // Switch to Archived view and open read-only details
+    await page.getByRole("button", { name: /^archived$/i }).click();
+    await expect(page.getByText("Jaipur Royal Gems")).toBeVisible();
+    await page.getByRole("link", { name: /view jaipur royal gems/i }).click();
+    await expect(page.getByText(/archived record:/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^edit$/i })).not.toBeVisible();
+    await expect(page.getByRole("button", { name: /^archive$/i })).not.toBeVisible();
   });
 
   test("enforces role-specific UI restrictions for Sales Representative and verifies responsive + theme switching", async ({

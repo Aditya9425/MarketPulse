@@ -134,7 +134,7 @@ export async function listCompanies({ query, actor }) {
   const { page, limit, skip } = parsePagination({ page: query.page, limit: query.limit });
   const scope = getRoleScope(actor.role, CAPABILITIES.VIEW_COMPANIES);
 
-  const conditions = [{ archivedAt: null }];
+  const conditions = [query.archived ? { archivedAt: { $ne: null } } : { archivedAt: null }];
 
   if (scope === SCOPES.TEAM) {
     const teamIds = await getTeamMemberIds(actor._id);
@@ -203,10 +203,11 @@ export async function listCompanies({ query, actor }) {
 }
 
 /**
- * Retrieve a single non-archived company by ID with RBAC-02 ownership enforcement.
+ * Retrieve a single company by ID with optional archived inclusion and RBAC-02 ownership enforcement.
  */
-export async function getCompanyById({ companyId, actor }) {
-  const company = await Company.findOne({ _id: companyId, archivedAt: null })
+export async function getCompanyById({ companyId, includeArchived = false, actor }) {
+  const filter = includeArchived ? { _id: companyId } : { _id: companyId, archivedAt: null };
+  const company = await Company.findOne(filter)
     .populate("assignedTo", "firstName lastName email role")
     .populate("createdBy", "firstName lastName email")
     .lean();

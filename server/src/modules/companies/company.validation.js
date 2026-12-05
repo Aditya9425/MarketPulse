@@ -79,9 +79,24 @@ export const assignCompanySchema = z
   })
   .strict();
 
+export const getCompanyByIdQuerySchema = z
+  .object({
+    includeArchived: z
+      .enum(["true", "false"])
+      .optional()
+      .default("false")
+      .transform((v) => v === "true")
+  })
+  .strict();
+
 export const listCompaniesQuerySchema = z
   .object({
     ...paginationQueryFields,
+    archived: z
+      .enum(["true", "false"])
+      .optional()
+      .default("false")
+      .transform((v) => v === "true"),
     search: z.string().trim().max(100).optional(),
     industry: z.string().trim().max(100).optional(),
     location: z.string().trim().max(100).optional(),

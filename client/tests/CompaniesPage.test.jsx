@@ -264,7 +264,6 @@ describe("Companies Management Frontend (RTL)", () => {
     const archiveSpy = vi
       .spyOn(companiesService, "archiveCompany")
       .mockResolvedValue({ ...SAMPLE_COMPANIES[0], archivedAt: new Date().toISOString() });
-    vi.spyOn(window, "confirm").mockReturnValue(true);
 
     renderApp("/companies");
     await screen.findByText("Zaveri Heritage Jewels");
@@ -301,11 +300,76 @@ describe("Companies Management Frontend (RTL)", () => {
       expect(assignSpy).toHaveBeenCalledWith(SAMPLE_COMPANIES[0]._id, SALES_REP_USER.id);
     });
 
-    // Archive
+    // Archive via accessible ConfirmDialog
     await user.click(screen.getByRole("button", { name: /^archive$/i }));
+    const confirmDialog = await screen.findByRole("dialog");
+    await user.click(within(confirmDialog).getByRole("button", { name: /confirm archive/i }));
     await waitFor(() => {
       expect(archiveSpy).toHaveBeenCalledWith(SAMPLE_COMPANIES[0]._id);
     });
+  });
+
+  it("supports Active/Archived toggle, read-only archived details, and search/pagination in Archived view", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(authService, "getCurrentUser").mockResolvedValue(ADMIN_USER);
+
+    const archivedCompany = {
+      ...SAMPLE_COMPANIES[0],
+      _id: "6751a2b3c4d5e6f7a8b9d099",
+      name: "Archived Legacy Gems",
+      archivedAt: "2026-12-05T12:00:00.000Z"
+    };
+
+    const listSpy = vi
+      .spyOn(companiesService, "listCompanies")
+      .mockImplementation(async (params) => {
+        if (params.archived) {
+          return {
+            companies: [archivedCompany],
+            meta: { page: params.page || 1, limit: 20, total: 25, totalPages: 2 }
+          };
+        }
+        return {
+          companies: SAMPLE_COMPANIES,
+          meta: { page: 1, limit: 20, total: 1, totalPages: 1 }
+        };
+      });
+    const detailSpy = vi
+      .spyOn(companiesService, "getCompanyById")
+      .mockResolvedValue(archivedCompany);
+
+    renderApp("/companies");
+    await screen.findByText("Zaveri Heritage Jewels");
+
+    // Switch to Archived view
+    await user.click(screen.getByRole("button", { name: /^archived$/i }));
+    expect(await screen.findByText("Archived Legacy Gems")).toBeInTheDocument();
+    expect(screen.getByText("Archived", { selector: ".mp-badge" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add company/i })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /edit archived legacy gems/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /archive archived legacy gems/i })
+    ).not.toBeInTheDocument();
+
+    // Pagination in Archived view
+    await user.click(screen.getByRole("button", { name: /^next$/i }));
+    await waitFor(() => {
+      expect(listSpy).toHaveBeenLastCalledWith(
+        expect.objectContaining({ archived: true, page: 2 })
+      );
+    });
+
+    // Open archived company details -> read-only
+    await user.click(screen.getByRole("link", { name: /view archived legacy gems/i }));
+    await waitFor(() => {
+      expect(detailSpy).toHaveBeenCalledWith(archivedCompany._id, { includeArchived: true });
+    });
+    expect(await screen.findByText(/archived record:/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^edit$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^assign$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^archive$/i })).not.toBeInTheDocument();
   });
 
   it("enforces role-specific action visibility across Sales Manager, Sales Rep, and Marketing Manager", async () => {

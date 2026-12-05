@@ -172,6 +172,12 @@ paths:
       summary: List active companies with search, filters, allowlisted sort, and pagination
       parameters:
         - in: query
+          name: archived
+          schema:
+            type: string
+            enum: ["true", "false"]
+            default: "false"
+        - in: query
           name: page
           schema:
             type: integer
@@ -227,13 +233,19 @@ paths:
           description: Authentication required
   /companies/{id}:
     get:
-      summary: Get active company details by ID
+      summary: Get company details by ID (supports includeArchived=true for read-only archived view)
       parameters:
         - in: path
           name: id
           required: true
           schema:
             type: string
+        - in: query
+          name: includeArchived
+          schema:
+            type: string
+            enum: ["true", "false"]
+            default: "false"
       responses:
         "200":
           description: Company details

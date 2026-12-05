@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Archive, ArrowLeft, Pencil, UserCheck } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { ConfirmDialog } from "../../components/common/ConfirmDialog.jsx";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
 import { LoadingState } from "../../components/common/LoadingState.jsx";
 import { usePermissions } from "../../hooks/usePermissions.js";
@@ -33,6 +34,8 @@ function formatNumber(val, prefix = "") {
 
 export function CompanyDetailsPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const includeArchived = searchParams.get("includeArchived") === "true";
   const navigate = useNavigate();
   const { can } = usePermissions();
 
@@ -47,6 +50,7 @@ export function CompanyDetailsPage() {
   const [banner, setBanner] = useState("");
 
   const [editOpen, setEditOpen] = useState(false);
+  const [confirmArchiveOpen, setConfirmArchiveOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
 
   const [salesUsers, setSalesUsers] = useState([]);
@@ -58,7 +62,7 @@ export function CompanyDetailsPage() {
     setLoading(true);
     setError("");
     try {
-      const data = await getCompanyById(id);
+      const data = await getCompanyById(id, { includeArchived });
       setCompany(data);
       setAssignTarget(data.assignedTo?._id || data.assignedTo || "");
     } catch (err) {
@@ -66,7 +70,7 @@ export function CompanyDetailsPage() {
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, includeArchived]);
 
   useEffect(() => {
     fetchCompany();
@@ -108,16 +112,11 @@ export function CompanyDetailsPage() {
 
   const handleArchive = async () => {
     if (archiving || !company) return;
-    if (
-      typeof window !== "undefined" &&
-      !window.confirm(`Archive "${company.name}"? It will be removed from active listings.`)
-    ) {
-      return;
-    }
     setArchiving(true);
     setError("");
     try {
       await archiveCompany(company._id);
+      setConfirmArchiveOpen(false);
       navigate("/companies", { replace: true });
     } catch (err) {
       setError(normalizeApiError(err).message);
@@ -157,21 +156,37 @@ export function CompanyDetailsPage() {
         </div>
 
         <div className="mp-action-group">
+          {company.archivedAt && <span className="mp-badge mp-badge-warning">Archived</span>}
           <IntentBadge score={company.intentScore} classification={company.intentClassification} />
-          {canEdit && (
+          {canEdit && !company.archivedAt && (
             <button type="button" className="mp-btn" onClick={() => setEditOpen(true)}>
               <Pencil size={16} aria-hidden="true" />
               <span>Edit</span>
             </button>
           )}
-          {canArchive && (
-            <button type="button" className="mp-btn" onClick={handleArchive} disabled={archiving}>
+          {canArchive && !company.archivedAt && (
+            <button
+              type="button"
+              className="mp-btn mp-btn-danger-subtle"
+              onClick={() => setConfirmArchiveOpen(true)}
+              disabled={archiving}
+            >
               <Archive size={16} aria-hidden="true" />
               <span>{archiving ? "Archiving..." : "Archive"}</span>
             </button>
           )}
         </div>
       </div>
+
+      {company.archivedAt && (
+        <div className="mp-card" role="status">
+          <p className="mp-text-muted">
+            <strong>Archived Record:</strong> Archived on{" "}
+            {new Date(company.archivedAt).toLocaleString()}. This company is read-only and excluded
+            from active listings.
+          </p>
+        </div>
+      )}
 
       {banner && (
         <div className="mp-card" role="status">
@@ -231,7 +246,7 @@ export function CompanyDetailsPage() {
             the scoring engine are enabled in Phases 5–6.
           </p>
 
-          {canAssign && (
+          {canAssign && !company.archivedAt && (
             <form
               className="mp-form"
               style={{
@@ -331,6 +346,17 @@ export function CompanyDetailsPage() {
           setCompany(updated);
           setBanner("Company profile updated.");
         }}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmArchiveOpen}
+        title="Archive Company"
+        message={`Archive "${company.name}"? It will be moved to Archived companies and hidden from active listings.`}
+        confirmLabel="Confirm Archive"
+        confirming={archiving}
+        danger
+        onConfirm={handleArchive}
+        onCancel={() => setConfirmArchiveOpen(false)}
       />
     </div>
   );

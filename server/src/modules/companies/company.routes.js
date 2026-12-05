@@ -8,6 +8,7 @@ import * as companyController from "./company.controller.js";
 import {
   assignCompanySchema,
   createCompanySchema,
+  getCompanyByIdQuerySchema,
   listCompaniesQuerySchema,
   updateCompanySchema
 } from "./company.validation.js";
@@ -35,6 +36,7 @@ router.get(
   "/:id",
   authorizeCapability(CAPABILITIES.VIEW_COMPANIES),
   validateObjectIdParam("id"),
+  validate(getCompanyByIdQuerySchema, "query"),
   companyController.getCompanyById
 );
 

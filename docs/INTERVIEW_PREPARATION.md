@@ -980,3 +980,73 @@ Pure presentation/CSS refinement; zero changes to backend APIs, RBAC, or data mo
 ### 15. Lessons Learned
 
 - Centralizing shared utility classes (`.mp-select`, `.mp-page-header`, `.mp-row-actions`) in `globals.css` prevents subtle visual drift across modules.
+
+---
+
+## Task P3-05.2: Archived Companies Visibility & In-App ConfirmDialog
+
+**Completion Date:** 2026-12-05
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P3-05.2` — Add `Active` / `Archived` company visibility (`?archived=true|false` and `?includeArchived=true|false`) and accessible in-app `ConfirmDialog`.
+- **Date:** 2026-12-05
+
+### 2. Problem Being Solved
+
+Soft-archived companies (`DB-01`) disappeared from the active listing with no UI or API path to inspect them afterward, and archival used native `window.confirm` instead of an accessible, theme-aware dialog.
+
+### 3. Why the Implementation Was Needed
+
+- Gives authorized users read-only visibility into archived companies while preserving `DB-01` soft-archive immutability and `RBAC-02` Option A scoping.
+
+### 4. Technical Concepts Involved
+
+- **Mutually Exclusive Query Isolation:** `archived=false` (default) filters `{ archivedAt: null }`; `archived=true` filters `{ archivedAt: { $ne: null } }`.
+- **Opt-In Read-Only Detail Lookup:** `GET /api/v1/companies/:id` continues returning `404` for archived records unless `?includeArchived=true` is explicitly passed, while `PATCH` routes always require `archivedAt: null`.
+- **Accessible In-App `ConfirmDialog`:** Replaces `window.confirm` with `role="dialog"`, `aria-modal="true"`, `aria-labelledby`, `aria-describedby`, and loading-state locking.
+
+### 5. Technologies and Libraries Used
+
+- Express 5, Zod 4, Mongoose 8, React 19, Vitest/Supertest/RTL, Playwright.
+
+### 6. Architecture and Data Flow
+
+`CompaniesPage (Active/Archived toggle) -> companies.service.js (?archived=true) -> GET /api/v1/companies -> CompanyDetailsPage (?includeArchived=true) -> GET /api/v1/companies/:id`
+
+### 7. Implementation Explanation
+
+- Updated `company.validation.js`, `company.routes.js`, `company.controller.js`, `company.service.js`, `API_DOCUMENTATION.md`, and `openapi.yaml`.
+- Created `ConfirmDialog.jsx` and updated `companies.service.js`, `CompaniesPage.jsx`, and `CompanyDetailsPage.jsx`.
+
+### 8. Important Code and Design Decisions
+
+- **No restore/unarchive or edit on archived records:** Preserves `DB-01` compliance and prevents accidental mutation of historical CRM records.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Query parameter (`?archived=true`) vs. separate `/companies/archived` endpoint:** Reusing `GET /api/v1/companies` preserves all search, filter, sort, pagination, and RBAC logic with zero duplication.
+
+### 10. Testing and Debugging Process
+
+- Added backend Supertest, frontend RTL, and Playwright E2E assertions for active/archived isolation, invalid query params (`400`), RBAC across all 4 roles, `ConfirmDialog`, and read-only archived details.
+
+### 11. Possible Technical Interview Questions
+
+1. How do you ensure archived records never leak into normal active listings or get modified after archival?
+
+### 12. Detailed Answers
+
+1. Default `archived` to `"false"` (`{ archivedAt: null }`) in `listCompanies`, default `includeArchived` to `"false"` in `getCompanyById`, and keep `{ archivedAt: null }` mandatory in `updateCompany`, `assignCompany`, and `archiveCompany`.
+
+### 13. Follow-up Questions
+
+- How will Phase 8 Analytics handle archived companies? (Per Sign-off Section 12.1, analytics exclude `archivedAt != null` records.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Stripping boolean `false` in frontend query builders (`if (!val)`), which would silently omit `archived=false`. Checking `value !== "" && value !== null && value !== undefined` preserves booleans.
+
+### 15. Lessons Learned
+
+- Making soft-archived records inspectable via an explicit read-only view completes the `DB-01` lifecycle cleanly without compromising data integrity.

@@ -641,4 +641,96 @@ describe("P3-02 Company Backend APIs", () => {
       ).status
     ).toBe(403);
   });
+
+  it("isolates active vs archived listings, enforces RBAC on includeArchived=true details, and rejects invalid archived query params", async () => {
+    const admin = usersById.get(String(adminId));
+    const managerA = usersById.get(String(managerAId));
+    const repA = usersById.get(String(repAId));
+    const marketing = usersById.get(String(marketingId));
+    const archivedId = new mongoose.Types.ObjectId();
+
+    const findSpy = vi.spyOn(Company, "find").mockReturnValue(makeChainableFind([]));
+    vi.spyOn(Company, "countDocuments").mockResolvedValue(0);
+
+    // archived=true queries { archivedAt: { $ne: null } }
+    const archivedList = await request(app)
+      .get("/api/v1/companies?archived=true&search=Zaveri&page=1&limit=10")
+      .set("Cookie", authCookies(admin));
+    expect(archivedList.status).toBe(200);
+    expect(JSON.stringify(findSpy.mock.calls[0][0])).toContain('"$ne":null');
+
+    // Invalid archived or includeArchived param -> 400
+    expect(
+      (await request(app).get("/api/v1/companies?archived=yes").set("Cookie", authCookies(admin)))
+        .status
+    ).toBe(400);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/companies/${archivedId}?includeArchived=yes`)
+          .set("Cookie", authCookies(admin))
+      ).status
+    ).toBe(400);
+
+    // Default GET /:id excludes archived (404), while includeArchived=true enforces RBAC across all 4 roles
+    const archivedRepB = {
+      _id: archivedId,
+      name: "Archived RepB Co",
+      assignedTo: repBId,
+      archivedAt: new Date("2026-12-05T10:00:00.000Z")
+    };
+    const findOneSpy = vi
+      .spyOn(Company, "findOne")
+      .mockImplementation((filter) =>
+        makeChainableFindOne(filter.archivedAt === null ? null : archivedRepB)
+      );
+
+    expect(
+      (await request(app).get(`/api/v1/companies/${archivedId}`).set("Cookie", authCookies(admin)))
+        .status
+    ).toBe(404);
+
+    // Admin can view archived details with includeArchived=true
+    const adminArchived = await request(app)
+      .get(`/api/v1/companies/${archivedId}?includeArchived=true`)
+      .set("Cookie", authCookies(admin));
+    expect(adminArchived.status).toBe(200);
+    expect(adminArchived.body.data.company.name).toBe("Archived RepB Co");
+
+    // Sales Manager A, Sales Rep A, and Marketing Manager are blocked from out-of-scope archived details
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/companies/${archivedId}?includeArchived=true`)
+          .set("Cookie", authCookies(managerA))
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/companies/${archivedId}?includeArchived=true`)
+          .set("Cookie", authCookies(repA))
+      ).status
+    ).toBe(403);
+    expect(
+      (
+        await request(app)
+          .get(`/api/v1/companies/${archivedId}?includeArchived=true`)
+          .set("Cookie", authCookies(marketing))
+      ).status
+    ).toBe(403);
+
+    // Archived companies remain immutable (PATCH /:id, /assign, /archive return 404)
+    findOneSpy.mockResolvedValue(null);
+    expect(
+      (
+        await request(app)
+          .patch(`/api/v1/companies/${archivedId}`)
+          .set("Origin", ORIGIN)
+          .set("Cookie", authCookies(admin))
+          .set("X-CSRF-Token", CSRF_TOKEN)
+          .send({ name: "Restore Attempt" })
+      ).status
+    ).toBe(404);
+  });
 });
