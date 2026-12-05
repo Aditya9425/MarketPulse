@@ -1,0 +1,43 @@
+import api from "../../services/api.js";
+
+export const COMPANY_SIZES = Object.freeze(["Small", "Medium", "Large"]);
+export const COMPANY_STATUSES = Object.freeze(["Prospect", "Customer", "Inactive"]);
+
+export async function listCompanies(params = {}) {
+  const cleanParams = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== "" && value !== null && value !== undefined) {
+      cleanParams[key] = value;
+    }
+  }
+  const response = await api.get("/companies", { params: cleanParams });
+  return {
+    companies: response.data.data.companies,
+    meta: response.data.meta
+  };
+}
+
+export async function getCompanyById(companyId) {
+  const response = await api.get(`/companies/${companyId}`);
+  return response.data.data.company;
+}
+
+export async function createCompany(payload) {
+  const response = await api.post("/companies", payload);
+  return response.data.data.company;
+}
+
+export async function updateCompany(companyId, payload) {
+  const response = await api.patch(`/companies/${companyId}`, payload);
+  return response.data.data.company;
+}
+
+export async function assignCompany(companyId, assignedTo) {
+  const response = await api.patch(`/companies/${companyId}/assign`, { assignedTo });
+  return response.data.data.company;
+}
+
+export async function archiveCompany(companyId) {
+  const response = await api.patch(`/companies/${companyId}/archive`);
+  return response.data.data.company;
+}

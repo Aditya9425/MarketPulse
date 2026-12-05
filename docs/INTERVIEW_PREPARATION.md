@@ -762,3 +762,79 @@ Tests exercise the full Express middleware stack (`authenticate -> authorizeCapa
 ### 15. Lessons Learned
 
 - Combining fast mocked Supertest suites with `TEST_MONGODB_URI`-gated persistence suites gives both rapid feedback and real-index verification without touching production data.
+
+---
+
+## Task P3-04: Companies Listing, Form Modal & Details Frontend
+
+**Completion Date:** 2026-12-05
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P3-04` — Implement Company Management frontend (`CompaniesPage`, `CompanyFormModal`, `CompanyDetailsPage`, `IntentBadge`, `companies.service.js`, `useDebounce`, and RBAC-02 Option A UI capabilities).
+- **Date:** 2026-12-05
+
+### 2. Problem Being Solved
+
+Users needed a responsive, theme-adaptive UI to browse, search, filter, sort, paginate, create, edit, assign, and archive companies while respecting `RBAC-02` Option A permissions and `docs/DESIGN.md` visual standards.
+
+### 3. Why the Implementation Was Needed
+
+- Connects the MarketPulse React dashboard to `/api/v1/companies` endpoints built in `P3-02`.
+- Prevents unnecessary API traffic via 300ms search/filter debouncing and guards against duplicate form submissions.
+
+### 4. Technical Concepts Involved
+
+- **Debounced Server-Side Filtering (`useDebounce`):** Delays API requests by 300ms while typing in search/industry/location inputs and resets `page` to `1` on filter changes.
+- **Reusable Modal Form (`CompanyFormModal`):** Shares field state and client/server validation across `create` and `edit` modes while excluding server-owned fields (`intentScore`, `intentClassification`, `createdBy`, `archivedAt`).
+- **Capability-Driven UI (`usePermissions`):** Hides Create, Edit, Assign, and Archive controls when the user lacks the corresponding `RBAC-02` capability, while relying on backend enforcement for security.
+
+### 5. Technologies and Libraries Used
+
+- React 19, React Router v7, Axios (centralized `api.js` with CSRF + refresh interceptors), Lucide icons, CSS3 custom properties.
+
+### 6. Architecture and Data Flow
+
+`CompaniesPage / CompanyDetailsPage -> companies.service.js -> api.js (withCredentials + X-CSRF-Token) -> /api/v1/companies -> normalizeApiError`
+
+### 7. Implementation Explanation
+
+- `client/src/utils/roles.js`: Added `CREATE_COMPANIES`, `EDIT_COMPANIES`, `ASSIGN_COMPANIES`, `ARCHIVE_COMPANIES`.
+- `client/src/hooks/useDebounce.js`: Generic 300ms debounce hook.
+- `client/src/modules/companies/companies.service.js`: Wraps all 6 company APIs and strips empty query params.
+- `client/src/modules/companies/{CompaniesPage, CompanyFormModal, CompanyDetailsPage, IntentBadge}.jsx`: Full listing, create/edit modal, details view, and future-phase empty-state panels.
+- `client/src/app/router.jsx` & `DashboardLayout.jsx`: Added `/companies`, `/companies/:id`, and `Companies` sidebar navigation.
+
+### 8. Important Code and Design Decisions
+
+- **Gating `listUsers` fetch on `CAPABILITIES.MANAGE_USERS`:** Because `GET /api/v1/users` is Admin-only, Sales Managers see a clean ObjectId input fallback (or auto-assign to self on create) instead of triggering `403` errors in the console.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Modal form vs. separate `/companies/new` route:** A modal keeps list filters and pagination intact when creating or editing a company.
+
+### 10. Testing and Debugging Process
+
+- Caught and fixed a CSS brace placement issue in `globals.css` (`@media (max-width: 768px)`), verified `npm run lint`, `npm run format:check`, `npm run test:client` (24/24), and `npm run build:client`.
+
+### 11. Possible Technical Interview Questions
+
+1. Why reset `page` to `1` whenever search or filter criteria change?
+2. Why does `CompanyFormModal` omit `intentScore` and `archivedAt` inputs even for Admins?
+
+### 12. Detailed Answers
+
+1. If the user is on page 4 and applies a narrower filter with only 1 page of results, requesting `page=4` returns an empty page or confusing state.
+2. `intentScore` is deterministically computed by the backend scoring engine (Phase 6) and `archivedAt` is managed by the `/archive` workflow (`DB-01`); exposing them in a general edit form would violate data integrity.
+
+### 13. Follow-up Questions
+
+- How will `CompanyDetailsPage` hydrate Contacts, Leads, Activities, Campaigns, and Tasks in Phases 4–9?
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Sending empty string query params (`?status=&companySize=`) to a strict Zod `z.enum(...)` backend, which fails validation. `listCompanies` strips empty/null/undefined params before sending.
+
+### 15. Lessons Learned
+
+- Stripping empty query parameters at the service boundary and debouncing text filters keeps server-side pagination predictable and fast.

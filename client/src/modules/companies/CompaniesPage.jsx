@@ -1,0 +1,432 @@
+import { useCallback, useEffect, useState } from "react";
+import { Archive, Building2, Eye, Pencil, Plus, Search } from "lucide-react";
+import { Link } from "react-router-dom";
+import { ErrorState } from "../../components/common/ErrorState.jsx";
+import { LoadingState } from "../../components/common/LoadingState.jsx";
+import { useDebounce } from "../../hooks/useDebounce.js";
+import { usePermissions } from "../../hooks/usePermissions.js";
+import { normalizeApiError } from "../../services/api.js";
+import { CAPABILITIES } from "../../utils/roles.js";
+import {
+  archiveCompany,
+  COMPANY_SIZES,
+  COMPANY_STATUSES,
+  listCompanies
+} from "./companies.service.js";
+import { CompanyFormModal } from "./CompanyFormModal.jsx";
+import { IntentBadge } from "./IntentBadge.jsx";
+
+function formatLocation(location) {
+  if (!location) return "—";
+  const parts = [location.city, location.state, location.country].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : "—";
+}
+
+function formatRep(assignedTo) {
+  if (!assignedTo) return "Unassigned";
+  if (typeof assignedTo === "string") return assignedTo;
+  const name = [assignedTo.firstName, assignedTo.lastName].filter(Boolean).join(" ").trim();
+  return name || assignedTo.email || "Assigned";
+}
+
+export function CompaniesPage() {
+  const { can } = usePermissions();
+  const canCreate = can(CAPABILITIES.CREATE_COMPANIES);
+  const canEdit = can(CAPABILITIES.EDIT_COMPANIES);
+  const canArchive = can(CAPABILITIES.ARCHIVE_COMPANIES);
+
+  const [companies, setCompanies] = useState([]);
+  const [meta, setMeta] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [banner, setBanner] = useState("");
+
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [industry, setIndustry] = useState("");
+  const [location, setLocation] = useState("");
+  const [companySize, setCompanySize] = useState("");
+  const [status, setStatus] = useState("");
+  const [sortBy, setSortBy] = useState("createdAt");
+  const [sortOrder, setSortOrder] = useState("desc");
+
+  const debouncedSearch = useDebounce(search, 300);
+  const debouncedIndustry = useDebounce(industry, 300);
+  const debouncedLocation = useDebounce(location, 300);
+
+  const [modalState, setModalState] = useState({ open: false, mode: "create", company: null });
+  const [archivingId, setArchivingId] = useState(null);
+
+  const fetchCompanies = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const result = await listCompanies({
+        page,
+        limit: 20,
+        search: debouncedSearch.trim(),
+        industry: debouncedIndustry.trim(),
+        location: debouncedLocation.trim(),
+        companySize,
+        status,
+        sortBy,
+        sortOrder
+      });
+      setCompanies(result.companies);
+      setMeta(result.meta);
+    } catch (err) {
+      setError(normalizeApiError(err).message);
+    } finally {
+      setLoading(false);
+    }
+  }, [
+    page,
+    debouncedSearch,
+    debouncedIndustry,
+    debouncedLocation,
+    companySize,
+    status,
+    sortBy,
+    sortOrder
+  ]);
+
+  useEffect(() => {
+    fetchCompanies();
+  }, [fetchCompanies]);
+
+  const handleFilterChange = (setter) => (event) => {
+    setter(event.target.value);
+    setPage(1);
+  };
+
+  const handleClearFilters = () => {
+    setSearch("");
+    setIndustry("");
+    setLocation("");
+    setCompanySize("");
+    setStatus("");
+    setSortBy("createdAt");
+    setSortOrder("desc");
+    setPage(1);
+  };
+
+  const handleArchive = async (company) => {
+    if (archivingId) return;
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(`Archive "${company.name}"? It will be hidden from active listings.`)
+    ) {
+      return;
+    }
+
+    setArchivingId(company._id);
+    setBanner("");
+    setError("");
+    try {
+      await archiveCompany(company._id);
+      setBanner(`Archived "${company.name}".`);
+      await fetchCompanies();
+    } catch (err) {
+      setError(normalizeApiError(err).message);
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
+  const handleModalSaved = async () => {
+    const savedMode = modalState.mode;
+    setModalState({ open: false, mode: "create", company: null });
+    setBanner(savedMode === "edit" ? "Company updated." : "Company created.");
+    await fetchCompanies();
+  };
+
+  return (
+    <div className="mp-stack">
+      <div className="mp-page-header">
+        <div>
+          <h2 className="mp-page-title">Companies</h2>
+          <p className="mp-page-subtitle">
+            Manage target jewellery ERP prospect accounts, ownership, and buying intent.
+          </p>
+        </div>
+
+        {canCreate && (
+          <button
+            type="button"
+            className="mp-btn mp-btn-primary"
+            onClick={() => setModalState({ open: true, mode: "create", company: null })}
+          >
+            <Plus size={16} aria-hidden="true" />
+            <span>Add Company</span>
+          </button>
+        )}
+      </div>
+
+      {banner && (
+        <div className="mp-card" role="status">
+          <p className="mp-text-muted">{banner}</p>
+        </div>
+      )}
+
+      <section className="mp-card" aria-label="Company filters and sorting">
+        <div className="mp-filter-grid">
+          <div className="mp-field">
+            <label className="mp-label" htmlFor="companies-search">
+              Search
+            </label>
+            <div className="mp-password-wrap">
+              <input
+                id="companies-search"
+                className="mp-input"
+                type="search"
+                placeholder="Name, industry, website, city..."
+                value={search}
+                onChange={handleFilterChange(setSearch)}
+              />
+            </div>
+          </div>
+
+          <div className="mp-field">
+            <label className="mp-label" htmlFor="companies-industry">
+              Industry
+            </label>
+            <input
+              id="companies-industry"
+              className="mp-input"
+              type="text"
+              placeholder="e.g. Jewellery"
+              value={industry}
+              onChange={handleFilterChange(setIndustry)}
+            />
+          </div>
+
+          <div className="mp-field">
+            <label className="mp-label" htmlFor="companies-location">
+              Location
+            </label>
+            <input
+              id="companies-location"
+              className="mp-input"
+              type="text"
+              placeholder="City, state, or country"
+              value={location}
+              onChange={handleFilterChange(setLocation)}
+            />
+          </div>
+
+          <div className="mp-field">
+            <label className="mp-label" htmlFor="companies-size">
+              Company Size
+            </label>
+            <select
+              id="companies-size"
+              className="mp-select"
+              value={companySize}
+              onChange={handleFilterChange(setCompanySize)}
+            >
+              <option value="">All sizes</option>
+              {COMPANY_SIZES.map((size) => (
+                <option key={size} value={size}>
+                  {size}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="mp-field">
+            <label className="mp-label" htmlFor="companies-status">
+              Account Status
+            </label>
+            <select
+              id="companies-status"
+              className="mp-select"
+              value={status}
+              onChange={handleFilterChange(setStatus)}
+            >
+              <option value="">All statuses</option>
+              {COMPANY_STATUSES.map((st) => (
+                <option key={st} value={st}>
+                  {st}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="mp-field">
+            <label className="mp-label" htmlFor="companies-sort-by">
+              Sort By
+            </label>
+            <select
+              id="companies-sort-by"
+              className="mp-select"
+              value={sortBy}
+              onChange={handleFilterChange(setSortBy)}
+            >
+              <option value="createdAt">Created Date</option>
+              <option value="intentScore">Intent Score</option>
+              <option value="annualRevenue">Estimated Revenue</option>
+              <option value="name">Company Name</option>
+            </select>
+          </div>
+
+          <div className="mp-field">
+            <label className="mp-label" htmlFor="companies-sort-order">
+              Order
+            </label>
+            <select
+              id="companies-sort-order"
+              className="mp-select"
+              value={sortOrder}
+              onChange={handleFilterChange(setSortOrder)}
+            >
+              <option value="desc">Descending</option>
+              <option value="asc">Ascending</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="mp-action-group" style={{ marginTop: "var(--space-3)" }}>
+          <button type="button" className="mp-btn" onClick={handleClearFilters}>
+            <Search size={14} aria-hidden="true" />
+            <span>Reset Filters</span>
+          </button>
+        </div>
+      </section>
+
+      {error && <ErrorState message={error} onRetry={fetchCompanies} />}
+
+      {loading ? (
+        <LoadingState label="Loading companies..." />
+      ) : companies.length === 0 ? (
+        <div className="mp-card mp-empty-state">
+          <Building2 size={24} aria-hidden="true" />
+          <h3>No companies found</h3>
+          <p className="mp-text-muted">
+            No active companies match your current permissions or filter criteria.
+          </p>
+        </div>
+      ) : (
+        <div className="mp-card">
+          <div className="mp-table-wrap">
+            <table className="mp-table">
+              <thead>
+                <tr>
+                  <th>Company</th>
+                  <th>Industry &amp; Location</th>
+                  <th>Size</th>
+                  <th>Status</th>
+                  <th>Buying Intent</th>
+                  <th>Assigned Rep</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {companies.map((company) => (
+                  <tr key={company._id}>
+                    <td>
+                      <Link to={`/companies/${company._id}`} className="mp-link">
+                        <strong>{company.name}</strong>
+                      </Link>
+                      {company.website && (
+                        <div className="mp-text-muted mp-text-sm">{company.website}</div>
+                      )}
+                    </td>
+                    <td>
+                      <div>{company.industry || "—"}</div>
+                      <div className="mp-text-muted mp-text-sm">
+                        {formatLocation(company.location)}
+                      </div>
+                    </td>
+                    <td>{company.companySize || "—"}</td>
+                    <td>
+                      <span className="mp-badge">{company.status}</span>
+                    </td>
+                    <td>
+                      <IntentBadge
+                        score={company.intentScore}
+                        classification={company.intentClassification}
+                      />
+                    </td>
+                    <td>{formatRep(company.assignedTo)}</td>
+                    <td>
+                      <div className="mp-action-group">
+                        <Link
+                          to={`/companies/${company._id}`}
+                          className="mp-btn"
+                          aria-label={`View ${company.name}`}
+                        >
+                          <Eye size={14} aria-hidden="true" />
+                          <span>View</span>
+                        </Link>
+
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="mp-btn"
+                            onClick={() => setModalState({ open: true, mode: "edit", company })}
+                            aria-label={`Edit ${company.name}`}
+                          >
+                            <Pencil size={14} aria-hidden="true" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+
+                        {canArchive && (
+                          <button
+                            type="button"
+                            className="mp-btn"
+                            disabled={archivingId === company._id}
+                            onClick={() => handleArchive(company)}
+                            aria-label={`Archive ${company.name}`}
+                          >
+                            <Archive size={14} aria-hidden="true" />
+                            <span>{archivingId === company._id ? "Archiving..." : "Archive"}</span>
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div
+            className="mp-table-header-row"
+            style={{ marginTop: "var(--space-4)", marginBottom: 0 }}
+          >
+            <span className="mp-text-muted">
+              Page {meta.page} of {meta.totalPages} · {meta.total} total
+            </span>
+            <div className="mp-pagination">
+              <button
+                type="button"
+                className="mp-btn"
+                disabled={meta.page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                className="mp-btn"
+                disabled={meta.page >= meta.totalPages}
+                onClick={() => setPage((p) => Math.min(meta.totalPages, p + 1))}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <CompanyFormModal
+        isOpen={modalState.open}
+        mode={modalState.mode}
+        company={modalState.company}
+        onClose={() => setModalState({ open: false, mode: "create", company: null })}
+        onSaved={handleModalSaved}
+      />
+    </div>
+  );
+}

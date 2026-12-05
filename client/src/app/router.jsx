@@ -7,6 +7,8 @@ import { ForcePasswordChangePage } from "../modules/auth/ForcePasswordChangePage
 import { LoginPage } from "../modules/auth/LoginPage.jsx";
 import { ProfilePage } from "../modules/auth/ProfilePage.jsx";
 import { DashboardPage } from "../modules/dashboard/DashboardPage.jsx";
+import { CompaniesPage } from "../modules/companies/CompaniesPage.jsx";
+import { CompanyDetailsPage } from "../modules/companies/CompanyDetailsPage.jsx";
 import { AuditLogsPage } from "../modules/audit/AuditLogsPage.jsx";
 import { UsersManagementPage } from "../modules/users/UsersManagementPage.jsx";
 import { ROLES } from "../utils/roles.js";
@@ -35,6 +37,8 @@ export function AppRoutes() {
         }
       >
         <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/companies" element={<CompaniesPage />} />
+        <Route path="/companies/:id" element={<CompanyDetailsPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route
           path="/users"

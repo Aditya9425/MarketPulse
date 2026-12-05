@@ -1,4 +1,12 @@
-import { FileText, LayoutDashboard, LogOut, ShieldCheck, UserCircle, Users } from "lucide-react";
+import {
+  Building2,
+  FileText,
+  LayoutDashboard,
+  LogOut,
+  ShieldCheck,
+  UserCircle,
+  Users
+} from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { ThemeToggle } from "../components/common/ThemeToggle.jsx";
 import { useAuth } from "../hooks/useAuth.js";
@@ -17,6 +25,12 @@ export function DashboardLayout() {
 
   const navItems = [
     { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, visible: true },
+    {
+      to: "/companies",
+      label: "Companies",
+      icon: Building2,
+      visible: can(CAPABILITIES.VIEW_COMPANIES)
+    },
     {
       to: "/users",
       label: "User Management",

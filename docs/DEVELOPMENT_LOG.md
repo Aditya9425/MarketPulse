@@ -101,3 +101,12 @@
 - **Summary:**
   - Extended `server/tests/integration/p3-02-companies-api.test.js` with comprehensive coverage across all 4 roles (`Admin`, `Sales Manager`, `Sales Representative`, `Marketing Manager`), partial `location` updates, Sales Manager `assignedTo` defaulting, inactive/invalid assignee rejection (`422`), mass-assignment/CSRF/Origin rejections, combined filters, default/max pagination (`limit=100`), invalid `page`/`limit`/ObjectIds, and negative audit-log assertions on failed mutations.
   - Added `server/tests/integration/p3-db-integration.test.js` (gated on `TEST_MONGODB_URI`) and documented `# TEST_MONGODB_URI=` in `.env.example`. Real-DB suites remain skipped in local environments without `TEST_MONGODB_URI` or `mongod`.
+
+### [2026-12-05] Task P3-04: Companies Listing, Form Modal & Details Frontend
+
+- **Status:** Completed
+- **Summary:**
+  - Aligned `client/src/utils/roles.js` with `RBAC-02` Option A (`CREATE_COMPANIES`, `EDIT_COMPANIES`, `ASSIGN_COMPANIES`, `ARCHIVE_COMPANIES`).
+  - Added `client/src/hooks/useDebounce.js` (300ms) and `client/src/modules/companies/companies.service.js` integrating all 6 `/api/v1/companies` endpoints.
+  - Implemented `CompaniesPage.jsx`, `CompanyFormModal.jsx` (reusable create/edit without exposing server-owned fields), `CompanyDetailsPage.jsx` (live profile, intent, assignment, and clean Phase 4–9 placeholder panels), and `IntentBadge.jsx`.
+  - Wired `/companies` and `/companies/:id` in `client/src/app/router.jsx`, added `Companies` sidebar link in `DashboardLayout.jsx`, and extended `client/src/styles/globals.css` with responsive grid/detail utilities.
