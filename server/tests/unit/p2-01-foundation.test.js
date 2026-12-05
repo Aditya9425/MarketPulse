@@ -10,7 +10,12 @@ import {
   hasCapability
 } from "../../src/constants/roles.js";
 import { env, validateEnv } from "../../src/config/env.js";
-import { hashPassword, verifyPassword } from "../../src/utils/password.js";
+import {
+  generateTemporaryPassword,
+  hashPassword,
+  verifyPassword
+} from "../../src/utils/password.js";
+import { changePasswordSchema } from "../../src/modules/auth/auth.validation.js";
 import {
   generateCsrfToken,
   generateOpaqueToken,
@@ -95,6 +100,19 @@ describe("P2-01 Authentication & RBAC Foundation", () => {
       await expect(verifyPassword("StrongJewelPass!2026", hash)).resolves.toBe(true);
       await expect(verifyPassword("WrongPassword", hash)).resolves.toBe(false);
       await expect(verifyPassword("", hash)).resolves.toBe(false);
+    });
+
+    it("generates cryptographically random temporary passwords satisfying password policy", () => {
+      const temp1 = generateTemporaryPassword(16);
+      const temp2 = generateTemporaryPassword(16);
+      expect(temp1).toHaveLength(16);
+      expect(temp1).not.toBe(temp2);
+      expect(/[a-z]/.test(temp1)).toBe(true);
+      expect(/[A-Z]/.test(temp1)).toBe(true);
+      expect(/[0-9]/.test(temp1)).toBe(true);
+      expect(
+        changePasswordSchema.safeParse({ currentPassword: "old", newPassword: temp1 }).success
+      ).toBe(true);
     });
 
     it("signs and verifies HS256 JWT access tokens with issuer and audience", () => {

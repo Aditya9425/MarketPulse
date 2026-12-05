@@ -115,7 +115,7 @@ describe("P2-03 Frontend Authentication, RBAC & Protected Routes", () => {
     expect(await screen.findByRole("heading", { name: /welcome, priya/i })).toBeInTheDocument();
   });
 
-  it("supports password change on ProfilePage", async () => {
+  it("supports password visibility toggles, confirm mismatch blocking, and password change on ProfilePage", async () => {
     const user = userEvent.setup();
     vi.spyOn(authService, "getCurrentUser")
       .mockResolvedValueOnce({
@@ -132,11 +132,37 @@ describe("P2-03 Frontend Authentication, RBAC & Protected Routes", () => {
     renderApp("/profile");
     expect(await screen.findByRole("heading", { name: /profile & security/i })).toBeInTheDocument();
 
-    await user.type(screen.getByLabelText(/current password/i), "OldPassword123!");
-    await user.type(screen.getByLabelText(/new password/i), "NewPassword123!");
+    const currentInput = screen.getByLabelText(/^current password$/i);
+    const newInput = screen.getByLabelText(/^new password/i);
+    const confirmInput = screen.getByLabelText(/^confirm new password$/i);
+
+    expect(currentInput).toHaveAttribute("type", "password");
+    expect(newInput).toHaveAttribute("type", "password");
+    expect(confirmInput).toHaveAttribute("type", "password");
+
+    await user.type(currentInput, "OldPassword123!");
+    await user.type(newInput, "NewPassword123!");
+
+    await user.click(screen.getByRole("button", { name: /show current password/i }));
+    expect(currentInput).toHaveAttribute("type", "text");
+    expect(currentInput).toHaveValue("OldPassword123!");
+    expect(newInput).toHaveAttribute("type", "password");
+
+    await user.type(confirmInput, "DifferentPass123!");
+    expect(screen.getByRole("alert")).toHaveTextContent(/do not match/i);
+    expect(screen.getByRole("button", { name: /update password/i })).toBeDisabled();
+    expect(changeSpy).not.toHaveBeenCalled();
+
+    await user.clear(confirmInput);
+    await user.type(confirmInput, "NewPassword123!");
     await user.click(screen.getByRole("button", { name: /update password/i }));
 
-    await waitFor(() => expect(changeSpy).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(changeSpy).toHaveBeenCalledWith({
+        currentPassword: "OldPassword123!",
+        newPassword: "NewPassword123!"
+      })
+    );
     expect(
       await screen.findByRole("heading", { name: /sign in to marketpulse/i })
     ).toBeInTheDocument();
@@ -222,5 +248,102 @@ describe("P2-03 Frontend Authentication, RBAC & Protected Routes", () => {
         managerId: "mgr1"
       })
     );
+  });
+
+  it("confirms Admin password reset, shows temporary password once, copies, and clears on close", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(authService, "getCurrentUser").mockResolvedValue({
+      id: "u1",
+      firstName: "Aarav",
+      lastName: "Shah",
+      email: "admin@marketpulse.test",
+      role: "admin",
+      isActive: true
+    });
+    vi.spyOn(usersService, "listUsers").mockResolvedValue({
+      users: [
+        {
+          _id: "rep1",
+          firstName: "Neha",
+          lastName: "Joshi",
+          email: "neha@marketpulse.test",
+          role: "sales_representative",
+          managerId: null,
+          isActive: true
+        }
+      ],
+      meta: { total: 1 }
+    });
+    vi.spyOn(authService, "listInvitations").mockResolvedValue([]);
+    const resetSpy = vi.spyOn(usersService, "resetUserPassword").mockResolvedValue({
+      temporaryPassword: "OneTimeTemp!Pass2026"
+    });
+
+    renderApp("/users");
+
+    await user.click(await screen.findByRole("button", { name: /reset password/i }));
+    expect(screen.getByRole("dialog")).toHaveTextContent(/reset password for neha joshi/i);
+
+    await user.click(screen.getByRole("button", { name: /confirm password reset/i }));
+    await waitFor(() => expect(resetSpy).toHaveBeenCalledWith("rep1"));
+    expect(await screen.findByText("OneTimeTemp!Pass2026")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^done$/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText("OneTimeTemp!Pass2026")).not.toBeInTheDocument();
+  });
+
+  it("redirects mustChangePassword users away from /dashboard to /force-password-change", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(authService, "getCurrentUser")
+      .mockResolvedValueOnce({
+        id: "u2",
+        firstName: "Neha",
+        lastName: "Joshi",
+        email: "neha@marketpulse.test",
+        role: "sales_representative",
+        isActive: true,
+        mustChangePassword: true
+      })
+      .mockRejectedValueOnce({ status: 401 });
+    const changeSpy = vi.spyOn(authService, "changePassword").mockResolvedValue({});
+
+    renderApp("/dashboard");
+
+    expect(
+      await screen.findByRole("heading", { name: /password change required/i })
+    ).toBeInTheDocument();
+
+    const tempInput = screen.getByLabelText(/^temporary \/ current password$/i);
+    const newInput = screen.getByLabelText(/^new password/i);
+    const confirmInput = screen.getByLabelText(/^confirm new password$/i);
+
+    expect(tempInput).toHaveAttribute("type", "password");
+    expect(newInput).toHaveAttribute("type", "password");
+    expect(confirmInput).toHaveAttribute("type", "password");
+
+    await user.type(tempInput, "TempPass123!ABCD");
+    await user.type(newInput, "NewStrongPassword!99");
+    await user.type(confirmInput, "Mismatch!99");
+    expect(screen.getByRole("alert")).toHaveTextContent(/do not match/i);
+    expect(changeSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /show confirm new password/i }));
+    expect(confirmInput).toHaveAttribute("type", "text");
+    expect(tempInput).toHaveAttribute("type", "password");
+
+    await user.clear(confirmInput);
+    await user.type(confirmInput, "NewStrongPassword!99");
+    await user.click(screen.getByRole("button", { name: /set new password/i }));
+
+    await waitFor(() =>
+      expect(changeSpy).toHaveBeenCalledWith({
+        currentPassword: "TempPass123!ABCD",
+        newPassword: "NewStrongPassword!99"
+      })
+    );
+    expect(
+      await screen.findByRole("heading", { name: /sign in to marketpulse/i })
+    ).toBeInTheDocument();
   });
 });

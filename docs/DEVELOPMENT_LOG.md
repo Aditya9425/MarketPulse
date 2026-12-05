@@ -62,3 +62,13 @@
   - `M-01`: Aligned `ThemeProvider`, `ThemeToggle`, `themes.css`, and `globals.css` with `docs/DESIGN.md` (`System` / `Light` / `Dark` default `System`, monochromatic palette, restrained glassmorphism, `prefers-reduced-motion`).
   - `M-02`: Expanded `client/tests/{api,ThemeProvider,AuthFlow}.test.jsx` and `e2e/dashboard.spec.js`.
   - `L-01`: Verified `docs/DESIGN.md` inclusion and updated documentation.
+
+### [2026-12-05] Task P2-04: Audit Logs Frontend Implementation
+
+- **Status:** Completed (uncommitted; awaiting approval)
+- **Summary:** Added Admin-only `/audit-logs` route, `Audit Logs` sidebar navigation item (`CAPABILITIES.VIEW_AUDIT_LOGS`), `client/src/modules/audit/{audit.service.js,AuditLogsPage.jsx}` with responsive table, expandable `before`/`after`/`requestId`/UTC timestamp details, defensive client-side secret redaction, server-side `action`/`entityType`/pagination, bounded current-page actor/entityId/date-range filters, and 3 new Vitest tests (`AuditLogsPage.test.jsx`).
+
+### [2026-12-05] Task P2-05: Admin-Controlled Password Reset & Forced Password Change
+
+- **Status:** Completed (uncommitted; awaiting approval)
+- **Summary:** Added `User.mustChangePassword` (`default: false`), CSPRNG `generateTemporaryPassword` (`password.js`), `POST /api/v1/users/:id/password-reset` (Admin-only, blocks self-reset `409`, revokes refresh sessions with rollback guard, logs `ADMIN_PASSWORD_RESET`), backend `403 PASSWORD_CHANGE_REQUIRED` enforcement in `authenticate.js`, `mustChangePassword = false` clearing in `changePassword`, confirmation/one-time-display dialog in `UsersManagementPage.jsx`, and `/force-password-change` (`ForcePasswordChangePage.jsx`). Email-based recovery remains explicitly deferred out of V1.

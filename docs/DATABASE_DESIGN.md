@@ -31,6 +31,7 @@ erDiagram
 | `role`                   | `String`   | Yes      | Enum: `admin`, `sales_manager`, `sales_representative`, `marketing_manager` |
 | `managerId`              | `ObjectId` | No       | Ref `Users`, reporting `sales_manager` for team scope                       |
 | `isActive`               | `Boolean`  | Yes      | Default `true`; inactive users cannot authenticate or refresh               |
+| `mustChangePassword`     | `Boolean`  | Yes      | Default `false`; set `true` on Admin reset, cleared on password change      |
 | `emailVerifiedAt`        | `Date`     | No       | Set on invitation acceptance / bootstrap                                    |
 | `invitedBy`              | `ObjectId` | No       | Ref `Users`                                                                 |
 | `lastLoginAt`            | `Date`     | No       | Updated on successful login                                                 |

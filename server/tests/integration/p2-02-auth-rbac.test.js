@@ -3,7 +3,7 @@ import request from "supertest";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../src/app.js";
 import { ROLES } from "../../src/constants/roles.js";
-import { hashPassword } from "../../src/utils/password.js";
+import { hashPassword, verifyPassword } from "../../src/utils/password.js";
 import { hashOpaqueToken, signAccessToken } from "../../src/utils/tokens.js";
 import User from "../../src/modules/users/user.model.js";
 import RefreshToken from "../../src/modules/auth/refreshToken.model.js";
@@ -430,6 +430,129 @@ describe("P2-02 Auth APIs, Refresh Rotation, CSRF & RBAC Integration Tests", () 
 
       expect(invalidMgr.status).toBe(422);
       expect(invalidMgr.body.error.code).toBe("INVALID_MANAGER");
+    });
+
+    it("enforces Admin-only password reset, rejects self-reset, revokes sessions, and audits safely", async () => {
+      const repToken = signAccessToken({ userId: String(repId), role: ROLES.SALES_REPRESENTATIVE });
+      mockFindByIdLean(repUser);
+
+      const forbidden = await request(app)
+        .post(`/api/v1/users/${adminId}/password-reset`)
+        .set("Cookie", `mp_access_token=${repToken}; mp_csrf_token=csrf-1`)
+        .set("X-CSRF-Token", "csrf-1");
+      expect(forbidden.status).toBe(403);
+
+      const adminToken = signAccessToken({ userId: String(adminId), role: ROLES.ADMIN });
+      mockFindByIdLean(adminUser);
+
+      const selfReset = await request(app)
+        .post(`/api/v1/users/${adminId}/password-reset`)
+        .set("Cookie", `mp_access_token=${adminToken}; mp_csrf_token=csrf-1`)
+        .set("X-CSRF-Token", "csrf-1");
+      expect(selfReset.status).toBe(409);
+      expect(selfReset.body.error.code).toBe("SELF_PASSWORD_RESET_FORBIDDEN");
+
+      const targetDoc = {
+        ...repUser,
+        passwordHash: "old-hash",
+        mustChangePassword: false,
+        save: vi.fn().mockResolvedValue(true),
+        toJSON: () => ({ ...repUser, mustChangePassword: true })
+      };
+
+      vi.spyOn(User, "findById")
+        .mockReturnValueOnce({
+          select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue(adminUser) })
+        })
+        .mockReturnValueOnce({ select: vi.fn().mockResolvedValue(targetDoc) });
+
+      const revokeSpy = vi.spyOn(RefreshToken, "updateMany").mockResolvedValue({});
+
+      const resetRes = await request(app)
+        .post(`/api/v1/users/${repId}/password-reset`)
+        .set("Cookie", `mp_access_token=${adminToken}; mp_csrf_token=csrf-1`)
+        .set("X-CSRF-Token", "csrf-1");
+
+      expect(resetRes.status).toBe(200);
+      const tempPass = resetRes.body.data.temporaryPassword;
+      expect(tempPass).toHaveLength(16);
+      expect(targetDoc.mustChangePassword).toBe(true);
+      await expect(verifyPassword(tempPass, targetDoc.passwordHash)).resolves.toBe(true);
+      expect(revokeSpy).toHaveBeenCalledWith(
+        { userId: repId, revokedAt: null },
+        expect.objectContaining({
+          $set: expect.objectContaining({ revokedReason: "admin_revoked" })
+        })
+      );
+      expect(AuditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "ADMIN_PASSWORD_RESET",
+          entityType: "User",
+          entityId: repId,
+          after: expect.objectContaining({ mustChangePassword: true, sessionsRevoked: true })
+        })
+      );
+      const auditCall = AuditLog.create.mock.calls.find(
+        ([arg]) => arg.action === "ADMIN_PASSWORD_RESET"
+      )?.[0];
+      expect(JSON.stringify(auditCall)).not.toContain(tempPass);
+      expect(JSON.stringify(auditCall)).not.toContain(targetDoc.passwordHash);
+    });
+
+    it("enforces mustChangePassword on business/admin APIs and clears it on change-password", async () => {
+      const tempHash = await hashPassword("TempPass123!ABCD");
+      const forcedUser = {
+        ...adminUser,
+        mustChangePassword: true,
+        passwordHash: tempHash,
+        save: vi.fn().mockResolvedValue(true)
+      };
+
+      const token = signAccessToken({ userId: String(adminId), role: ROLES.ADMIN });
+      mockFindByIdLean(forcedUser);
+
+      // Blocked on normal/admin APIs
+      const blockedUsers = await request(app)
+        .get("/api/v1/users")
+        .set("Cookie", `mp_access_token=${token}`);
+      expect(blockedUsers.status).toBe(403);
+      expect(blockedUsers.body.error.code).toBe("PASSWORD_CHANGE_REQUIRED");
+
+      // Allowed on /auth/me
+      const allowedMe = await request(app)
+        .get("/api/v1/auth/me")
+        .set("Cookie", `mp_access_token=${token}`);
+      expect(allowedMe.status).toBe(200);
+      expect(allowedMe.body.data.user.mustChangePassword).toBe(true);
+
+      // Allowed on /auth/change-password and clears mustChangePassword + invalidates temp password
+      vi.spyOn(User, "findById")
+        .mockReturnValueOnce({
+          select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue(forcedUser) })
+        })
+        .mockReturnValueOnce({ select: vi.fn().mockResolvedValue(forcedUser) });
+      const revokeSpy = vi.spyOn(RefreshToken, "updateMany").mockResolvedValue({});
+
+      const changeRes = await request(app)
+        .post("/api/v1/auth/change-password")
+        .set("Cookie", `mp_access_token=${token}; mp_csrf_token=csrf-1`)
+        .set("X-CSRF-Token", "csrf-1")
+        .send({ currentPassword: "TempPass123!ABCD", newPassword: "NewStrongPassword!99" });
+
+      expect(changeRes.status).toBe(200);
+      expect(forcedUser.mustChangePassword).toBe(false);
+      await expect(verifyPassword("TempPass123!ABCD", forcedUser.passwordHash)).resolves.toBe(
+        false
+      );
+      await expect(verifyPassword("NewStrongPassword!99", forcedUser.passwordHash)).resolves.toBe(
+        true
+      );
+      expect(revokeSpy).toHaveBeenCalledWith(
+        { userId: adminId, revokedAt: null },
+        expect.objectContaining({
+          $set: expect.objectContaining({ revokedReason: "password_changed" })
+        })
+      );
     });
   });
 

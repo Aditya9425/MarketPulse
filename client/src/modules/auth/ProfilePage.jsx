@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
+import { PasswordField } from "../../components/common/PasswordField.jsx";
 import { useAuth } from "../../hooks/useAuth.js";
 import { ROLE_LABELS } from "../../utils/roles.js";
 import { changePassword } from "./auth.service.js";
@@ -11,9 +12,15 @@ export function ProfilePage() {
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+
+  const mismatchError =
+    confirmPassword && newPassword !== confirmPassword
+      ? "New password and confirm password do not match."
+      : "";
 
   const handlePasswordChange = async (event) => {
     event.preventDefault();
@@ -22,6 +29,11 @@ export function ProfilePage() {
 
     if (!currentPassword || newPassword.length < 10) {
       setErrorMessage("Enter your current password and a new password of at least 10 characters.");
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setErrorMessage("New password and confirm password do not match.");
       return;
     }
 
@@ -86,37 +98,39 @@ export function ProfilePage() {
         )}
 
         <form className="mp-form" onSubmit={handlePasswordChange} noValidate>
-          <div className="mp-field">
-            <label htmlFor="current-password" className="mp-label">
-              Current Password
-            </label>
-            <input
-              id="current-password"
-              type="password"
-              autoComplete="current-password"
-              className="mp-input"
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              required
-            />
-          </div>
+          <PasswordField
+            id="current-password"
+            label="Current Password"
+            autoComplete="current-password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            required
+          />
 
-          <div className="mp-field">
-            <label htmlFor="new-password" className="mp-label">
-              New Password (min 10 chars, upper, lower, number)
-            </label>
-            <input
-              id="new-password"
-              type="password"
-              autoComplete="new-password"
-              className="mp-input"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-            />
-          </div>
+          <PasswordField
+            id="new-password"
+            label="New Password (min 10 chars, upper, lower, number)"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            required
+          />
 
-          <button type="submit" className="mp-btn mp-btn-primary" disabled={submitting}>
+          <PasswordField
+            id="confirm-new-password"
+            label="Confirm New Password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            error={mismatchError}
+            required
+          />
+
+          <button
+            type="submit"
+            className="mp-btn mp-btn-primary"
+            disabled={submitting || Boolean(mismatchError)}
+          >
             {submitting ? "Updating..." : "Update Password"}
           </button>
         </form>

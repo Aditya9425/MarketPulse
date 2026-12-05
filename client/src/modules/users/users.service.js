@@ -17,3 +17,8 @@ export async function updateUserStatus(userId, isActive) {
   const response = await api.patch(`/users/${userId}/status`, { isActive });
   return response.data.data.user;
 }
+
+export async function resetUserPassword(userId) {
+  const response = await api.post(`/users/${userId}/password-reset`);
+  return response.data.data;
+}

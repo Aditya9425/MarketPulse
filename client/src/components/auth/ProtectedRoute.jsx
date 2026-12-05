@@ -5,7 +5,7 @@ import { usePermissions } from "../../hooks/usePermissions.js";
 import { UnauthorizedPage } from "../../modules/auth/UnauthorizedPage.jsx";
 
 export function ProtectedRoute({ children, allowedRoles = null, capability = null }) {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
   const { hasRole, can } = usePermissions();
   const location = useLocation();
 
@@ -15,6 +15,10 @@ export function ProtectedRoute({ children, allowedRoles = null, capability = nul
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (user?.mustChangePassword && location.pathname !== "/force-password-change") {
+    return <Navigate to="/force-password-change" replace />;
   }
 
   if (allowedRoles && !hasRole(...allowedRoles)) {

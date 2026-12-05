@@ -6,6 +6,7 @@
 - **SEC-02 (Access Tokens):** 15-minute HS256 JWT stored in HTTP-only cookie `mp_access_token` (`path: /api/v1`), signed with `JWT_ACCESS_SECRET`, validated for signature, expiry, `iss`, `aud`, `type: "access"`, and active `User.isActive` status. Never stored in `localStorage` or `sessionStorage`.
 - **SEC-03 (Refresh Tokens):** 7-day opaque token stored as a SHA-256 hash in `RefreshTokens`, delivered in HTTP-only cookie `mp_refresh_token` (`path: /api/v1/auth`). Atomically rotated via `findOneAndUpdate`; reuse of an already-rotated token revokes the entire `familyId` and logs `TOKEN_REFRESH_REUSE_DETECTED`.
 - **SEC-04 (CSRF Protection):** Double-submit CSRF cookie (`mp_csrf_token`, `httpOnly: false`) paired with `X-CSRF-Token` header verified using `crypto.timingSafeEqual`, plus strict `Origin`/`Referer` allowlist validation (`validateOrigin`) on all state-changing requests including `/auth/login` and `/auth/invitations/accept`.
+- **SEC-05 (Admin-Controlled Password Reset):** Email-based Forgot Password / email delivery is deferred out of V1 scope. Admins trigger `POST /api/v1/users/:id/password-reset` (self-reset rejected `409`), generating a 16-char CSPRNG temporary password returned once, stored as a bcrypt hash with `mustChangePassword: true`, revoking all active sessions, and restricting the user to `/auth/me`, `/auth/change-password`, and `/auth/logout` (`403 PASSWORD_CHANGE_REQUIRED` elsewhere) until changed.
 
 ## 2. RBAC-02 Permission Matrix & Ownership Rules
 

@@ -30,5 +30,11 @@ router.patch(
   validate(updateUserStatusSchema),
   userController.updateUserStatus
 );
+router.post(
+  "/:id/password-reset",
+  csrfProtection,
+  validateObjectIdParam("id"),
+  userController.resetUserPassword
+);
 
 export default router;

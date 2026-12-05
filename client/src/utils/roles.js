@@ -20,7 +20,8 @@ export const CAPABILITIES = Object.freeze({
   MANAGE_CAMPAIGNS: "manage_campaigns",
   VIEW_ANALYTICS: "view_analytics",
   MANAGE_TASKS: "manage_tasks",
-  VIEW_NOTIFICATIONS: "view_notifications"
+  VIEW_NOTIFICATIONS: "view_notifications",
+  VIEW_AUDIT_LOGS: "view_audit_logs"
 });
 
 const ROLE_CAPABILITIES = Object.freeze({

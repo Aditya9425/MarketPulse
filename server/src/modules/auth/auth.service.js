@@ -27,6 +27,7 @@ function sanitizeUser(user) {
     role: user.role,
     managerId: user.managerId ? String(user.managerId) : null,
     isActive: user.isActive,
+    mustChangePassword: Boolean(user.mustChangePassword),
     emailVerifiedAt: user.emailVerifiedAt || null,
     lastLoginAt: user.lastLoginAt || null
   };
@@ -443,6 +444,7 @@ export async function changePassword({ userId, currentPassword, newPassword, req
   }
 
   user.passwordHash = await hashPassword(newPassword);
+  user.mustChangePassword = false;
   await user.save();
 
   await RefreshToken.updateMany(

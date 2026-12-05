@@ -3,9 +3,11 @@ import { ProtectedRoute } from "../components/auth/ProtectedRoute.jsx";
 import { AuthLayout } from "../layouts/AuthLayout.jsx";
 import { DashboardLayout } from "../layouts/DashboardLayout.jsx";
 import { AcceptInvitationPage } from "../modules/auth/AcceptInvitationPage.jsx";
+import { ForcePasswordChangePage } from "../modules/auth/ForcePasswordChangePage.jsx";
 import { LoginPage } from "../modules/auth/LoginPage.jsx";
 import { ProfilePage } from "../modules/auth/ProfilePage.jsx";
 import { DashboardPage } from "../modules/dashboard/DashboardPage.jsx";
+import { AuditLogsPage } from "../modules/audit/AuditLogsPage.jsx";
 import { UsersManagementPage } from "../modules/users/UsersManagementPage.jsx";
 import { ROLES } from "../utils/roles.js";
 
@@ -15,6 +17,14 @@ export function AppRoutes() {
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
+        <Route
+          path="/force-password-change"
+          element={
+            <ProtectedRoute>
+              <ForcePasswordChangePage />
+            </ProtectedRoute>
+          }
+        />
       </Route>
 
       <Route
@@ -31,6 +41,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={[ROLES.ADMIN]}>
               <UsersManagementPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/audit-logs"
+          element={
+            <ProtectedRoute allowedRoles={[ROLES.ADMIN]}>
+              <AuditLogsPage />
             </ProtectedRoute>
           }
         />

@@ -1,4 +1,4 @@
-import { LogOut, ShieldCheck, UserCircle, LayoutDashboard, Users } from "lucide-react";
+import { FileText, LayoutDashboard, LogOut, ShieldCheck, UserCircle, Users } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { ThemeToggle } from "../components/common/ThemeToggle.jsx";
 import { useAuth } from "../hooks/useAuth.js";
@@ -22,6 +22,12 @@ export function DashboardLayout() {
       label: "User Management",
       icon: Users,
       visible: can(CAPABILITIES.MANAGE_USERS)
+    },
+    {
+      to: "/audit-logs",
+      label: "Audit Logs",
+      icon: FileText,
+      visible: can(CAPABILITIES.VIEW_AUDIT_LOGS)
     },
     { to: "/profile", label: "Profile & Security", icon: UserCircle, visible: true }
   ].filter((item) => item.visible);

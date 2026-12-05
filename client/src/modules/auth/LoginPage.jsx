@@ -31,8 +31,12 @@ export function LoginPage() {
 
     setSubmitting(true);
     try {
-      await login({ email: email.trim(), password });
-      navigate(fromPath, { replace: true });
+      const authenticatedUser = await login({ email: email.trim(), password });
+      if (authenticatedUser?.mustChangePassword) {
+        navigate("/force-password-change", { replace: true });
+      } else {
+        navigate(fromPath, { replace: true });
+      }
     } catch (error) {
       setErrorMessage(error?.message || "Sign in failed. Please verify your credentials.");
     } finally {

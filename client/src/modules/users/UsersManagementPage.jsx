@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { KeyRound, MoreHorizontal } from "lucide-react";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
 import { LoadingState } from "../../components/common/LoadingState.jsx";
 import { useAuth } from "../../hooks/useAuth.js";
 import { ROLES, ROLE_LABELS } from "../../utils/roles.js";
 import { createInvitation, listInvitations, revokeInvitation } from "../auth/auth.service.js";
-import { listUsers, updateUserRole, updateUserStatus } from "./users.service.js";
+import { listUsers, resetUserPassword, updateUserRole, updateUserStatus } from "./users.service.js";
 
 export function UsersManagementPage() {
   const { user: currentUser } = useAuth();
@@ -20,6 +21,27 @@ export function UsersManagementPage() {
   const [inviteError, setInviteError] = useState("");
   const [generatedInviteLink, setGeneratedInviteLink] = useState("");
   const [copiedLink, setCopiedLink] = useState(false);
+
+  const [resetTarget, setResetTarget] = useState(null);
+  const [resetBusy, setResetBusy] = useState(false);
+  const [resetError, setResetError] = useState("");
+  const [temporaryPassword, setTemporaryPassword] = useState("");
+  const [copiedTempPassword, setCopiedTempPassword] = useState(false);
+  const [openMenuUserId, setOpenMenuUserId] = useState(null);
+
+  useEffect(() => {
+    if (!openMenuUserId) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setOpenMenuUserId(null);
+    };
+    const handleClickOutside = () => setOpenMenuUserId(null);
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("click", handleClickOutside);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("click", handleClickOutside);
+    };
+  }, [openMenuUserId]);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -135,6 +157,45 @@ export function UsersManagementPage() {
     }
   };
 
+  const openResetDialog = (targetUser) => {
+    setResetTarget(targetUser);
+    setResetError("");
+    setTemporaryPassword("");
+    setCopiedTempPassword(false);
+  };
+
+  const closeResetDialog = () => {
+    setResetTarget(null);
+    setResetError("");
+    setTemporaryPassword("");
+    setCopiedTempPassword(false);
+  };
+
+  const handleConfirmReset = async () => {
+    if (!resetTarget) return;
+    setResetBusy(true);
+    setResetError("");
+    try {
+      const result = await resetUserPassword(resetTarget._id);
+      setTemporaryPassword(result.temporaryPassword || "");
+      await loadData();
+    } catch (err) {
+      setResetError(err?.message || "Failed to reset user password.");
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleCopyTempPassword = async () => {
+    if (!temporaryPassword || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(temporaryPassword);
+      setCopiedTempPassword(true);
+    } catch {
+      setCopiedTempPassword(false);
+    }
+  };
+
   if (loading) {
     return <LoadingState message="Loading users and invitations..." />;
   }
@@ -240,7 +301,7 @@ export function UsersManagementPage() {
           </div>
         ) : (
           <div className="mp-table-wrap">
-            <table className="mp-table">
+            <table className="mp-table mp-users-table">
               <thead>
                 <tr>
                   <th>Name</th>
@@ -248,19 +309,21 @@ export function UsersManagementPage() {
                   <th>Role</th>
                   <th>Reporting Manager</th>
                   <th>Status</th>
-                  <th>Actions</th>
+                  <th className="mp-col-actions">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {users.map((u) => {
+                {users.map((u, idx) => {
                   const isSelf = String(u._id) === String(currentUser?.id);
                   const currentManagerId = String(u.managerId?._id || u.managerId || "");
+                  const isMenuOpen = openMenuUserId === u._id;
+                  const openUpward = idx === users.length - 1 && users.length > 1;
                   return (
                     <tr key={u._id}>
-                      <td>
+                      <td className="mp-cell-nowrap mp-cell-name">
                         {u.firstName} {u.lastName}
                       </td>
-                      <td>{u.email}</td>
+                      <td className="mp-cell-email">{u.email}</td>
                       <td>
                         <select
                           aria-label={`Role for ${u.email}`}
@@ -299,15 +362,74 @@ export function UsersManagementPage() {
                       <td>
                         <span className="mp-badge">{u.isActive ? "Active" : "Inactive"}</span>
                       </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="mp-btn"
-                          disabled={isSelf}
-                          onClick={() => handleToggleStatus(u)}
-                        >
-                          {u.isActive ? "Deactivate" : "Activate"}
-                        </button>
+                      <td className="mp-col-actions">
+                        <div className="mp-row-actions mp-row-actions-desktop">
+                          <button
+                            type="button"
+                            className="mp-btn mp-btn-sm"
+                            disabled={isSelf}
+                            onClick={() => openResetDialog(u)}
+                          >
+                            <KeyRound size={14} aria-hidden="true" />
+                            <span>Reset Password</span>
+                          </button>
+                          <button
+                            type="button"
+                            className={`mp-btn mp-btn-sm${u.isActive ? " mp-btn-danger-subtle" : ""}`}
+                            disabled={isSelf}
+                            onClick={() => handleToggleStatus(u)}
+                          >
+                            <span>{u.isActive ? "Deactivate" : "Activate"}</span>
+                          </button>
+                        </div>
+
+                        <div className="mp-row-actions-mobile" onClick={(e) => e.stopPropagation()}>
+                          <button
+                            type="button"
+                            className="mp-btn mp-btn-sm mp-btn-icon"
+                            aria-label={`Actions for ${u.email}`}
+                            aria-haspopup="menu"
+                            aria-expanded={isMenuOpen}
+                            disabled={isSelf}
+                            onClick={() =>
+                              setOpenMenuUserId((prev) => (prev === u._id ? null : u._id))
+                            }
+                          >
+                            <MoreHorizontal size={16} aria-hidden="true" />
+                          </button>
+                          {isMenuOpen && (
+                            <div
+                              className={`mp-action-menu${openUpward ? " mp-action-menu-up" : ""}`}
+                              role="menu"
+                            >
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className="mp-action-menu-item"
+                                disabled={isSelf}
+                                onClick={() => {
+                                  setOpenMenuUserId(null);
+                                  openResetDialog(u);
+                                }}
+                              >
+                                <KeyRound size={14} aria-hidden="true" />
+                                <span>Reset Password</span>
+                              </button>
+                              <button
+                                type="button"
+                                role="menuitem"
+                                className={`mp-action-menu-item${u.isActive ? " mp-action-menu-item-danger" : ""}`}
+                                disabled={isSelf}
+                                onClick={() => {
+                                  setOpenMenuUserId(null);
+                                  handleToggleStatus(u);
+                                }}
+                              >
+                                <span>{u.isActive ? "Deactivate" : "Activate"}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -374,6 +496,78 @@ export function UsersManagementPage() {
           </div>
         )}
       </section>
+
+      {resetTarget && (
+        <div
+          className="mp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-password-dialog-title"
+        >
+          <div className="mp-card mp-modal">
+            <h3 id="reset-password-dialog-title" className="mp-section-title">
+              Reset Password for {resetTarget.firstName} {resetTarget.lastName}
+            </h3>
+
+            {resetError && (
+              <div className="mp-form-alert">
+                <ErrorState message={resetError} />
+              </div>
+            )}
+
+            {!temporaryPassword ? (
+              <>
+                <p className="text-secondary mp-subtitle">
+                  This will generate a one-time temporary password for{" "}
+                  <strong>{resetTarget.email}</strong>, revoke all active sessions, and require a
+                  password change on next sign-in.
+                </p>
+                <div className="mp-action-group">
+                  <button
+                    type="button"
+                    className="mp-btn mp-btn-primary"
+                    disabled={resetBusy}
+                    onClick={handleConfirmReset}
+                  >
+                    {resetBusy ? "Resetting..." : "Confirm Password Reset"}
+                  </button>
+                  <button
+                    type="button"
+                    className="mp-btn"
+                    disabled={resetBusy}
+                    onClick={closeResetDialog}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="mp-state-box" role="status">
+                  <strong>Temporary Password (shown once):</strong>
+                  <code className="mp-code-block">{temporaryPassword}</code>
+                  <p className="text-secondary" style={{ margin: 0, fontSize: "0.85rem" }}>
+                    Share this securely with the user. It cannot be retrieved again after closing
+                    this dialog.
+                  </p>
+                </div>
+                <div className="mp-action-group" style={{ marginTop: "1rem" }}>
+                  <button type="button" className="mp-btn" onClick={handleCopyTempPassword}>
+                    {copiedTempPassword ? "Copied password" : "Copy password"}
+                  </button>
+                  <button
+                    type="button"
+                    className="mp-btn mp-btn-primary"
+                    onClick={closeResetDialog}
+                  >
+                    Done
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

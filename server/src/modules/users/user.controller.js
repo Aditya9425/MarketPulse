@@ -26,3 +26,14 @@ export const updateUserStatus = asyncHandler(async (req, res) => {
   });
   res.status(200).json(new ApiResponse({ user }, "User status updated"));
 });
+
+export const resetUserPassword = asyncHandler(async (req, res) => {
+  const result = await userService.resetUserPassword({
+    userId: req.params.id,
+    actor: req.user,
+    req
+  });
+  res
+    .status(200)
+    .json(new ApiResponse(result, "Temporary password generated; user must change password"));
+});

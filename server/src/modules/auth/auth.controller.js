@@ -61,6 +61,7 @@ export const me = asyncHandler(async (req, res) => {
           role: req.user.role,
           managerId: req.user.managerId ? String(req.user.managerId) : null,
           isActive: req.user.isActive,
+          mustChangePassword: Boolean(req.user.mustChangePassword),
           emailVerifiedAt: req.user.emailVerifiedAt || null,
           lastLoginAt: req.user.lastLoginAt || null
         }

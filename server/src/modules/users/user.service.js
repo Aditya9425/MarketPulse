@@ -1,5 +1,6 @@
 import { ROLES } from "../../constants/roles.js";
 import ApiError from "../../utils/ApiError.js";
+import { generateTemporaryPassword, hashPassword } from "../../utils/password.js";
 import RefreshToken from "../auth/refreshToken.model.js";
 import { recordAuditLog } from "../audit/audit.service.js";
 import User from "./user.model.js";
@@ -135,4 +136,61 @@ export async function updateUserStatus({ userId, isActive, actor, req }) {
   });
 
   return target.toJSON();
+}
+
+/**
+ * Generate a one-time temporary password for a target user, force password change,
+ * revoke all active refresh sessions, and record ADMIN_PASSWORD_RESET (Admin only).
+ */
+export async function resetUserPassword({ userId, actor, req }) {
+  if (String(userId) === String(actor._id)) {
+    throw new ApiError(
+      409,
+      "SELF_PASSWORD_RESET_FORBIDDEN",
+      "Admins cannot reset their own password through this endpoint"
+    );
+  }
+
+  const target = await User.findById(userId).select("+passwordHash");
+  if (!target) {
+    throw new ApiError(404, "USER_NOT_FOUND", "User not found");
+  }
+
+  const previousHash = target.passwordHash;
+  const previousMustChange = Boolean(target.mustChangePassword);
+
+  const temporaryPassword = generateTemporaryPassword(16);
+  const newHash = await hashPassword(temporaryPassword);
+
+  target.passwordHash = newHash;
+  target.mustChangePassword = true;
+  await target.save();
+
+  try {
+    await RefreshToken.updateMany(
+      { userId: target._id, revokedAt: null },
+      { $set: { revokedAt: new Date(), revokedReason: "admin_revoked" } }
+    );
+  } catch (error) {
+    // Roll back user password fields if session revocation fails
+    target.passwordHash = previousHash;
+    target.mustChangePassword = previousMustChange;
+    await target.save().catch(() => {});
+    throw error;
+  }
+
+  await recordAuditLog({
+    actorId: actor._id,
+    action: "ADMIN_PASSWORD_RESET",
+    entityType: "User",
+    entityId: target._id,
+    before: { mustChangePassword: previousMustChange },
+    after: { email: target.email, mustChangePassword: true, sessionsRevoked: true },
+    req
+  });
+
+  return {
+    user: target.toJSON(),
+    temporaryPassword
+  };
 }
