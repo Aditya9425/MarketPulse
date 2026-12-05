@@ -85,3 +85,12 @@
   - Added `server/src/utils/pagination.js` (`PAGINATION_DEFAULTS`, `paginationQueryFields`, `parsePagination`, `buildPaginationMeta`).
   - Added `server/src/modules/companies/company.model.js` with TDD Section 7 fields and 8 query indexes, plus `server/src/modules/companies/company.validation.js` with strict Zod schemas preventing mass-assignment and sort-field injection.
   - Added `server/tests/unit/p3-01-company-foundation.test.js` and updated `docs/DATABASE_DESIGN.md`.
+
+### [2026-12-05] Task P3-02: Company Backend APIs, RBAC-02 Enforcement & OpenAPI Documentation
+
+- **Status:** Completed
+- **Summary:**
+  - Implemented `server/src/modules/companies/{company.service.js, company.controller.js, company.routes.js}` and mounted `/api/v1/companies` in `server/src/app.js`.
+  - Delivered all 6 endpoints (`POST /`, `GET /`, `GET /:id`, `PATCH /:id`, `PATCH /:id/assign`, `PATCH /:id/archive`) with `authenticate`, `authorizeCapability` / `authorize`, `csrfProtection`, `validate`, `validateObjectIdParam`, `ownership.service.js`, and `recordAuditLog` (`COMPANY_CREATED`, `COMPANY_UPDATED`, `COMPANY_ASSIGNED`, `COMPANY_ARCHIVED`).
+  - Enforced `DB-01` (`archivedAt: null` filtering), `API-01` server-side pagination and allowlisted search/filter/sort, and `RBAC-02` Option A ownership/team scoping.
+  - Updated `docs/API_DOCUMENTATION.md`, `docs/openapi.yaml`, and added focused Supertest tests in `server/tests/integration/p3-02-companies-api.test.js`.

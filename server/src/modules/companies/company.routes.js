@@ -1,0 +1,67 @@
+import { Router } from "express";
+import { CAPABILITIES, ROLES } from "../../constants/roles.js";
+import { authenticate } from "../../middleware/authenticate.js";
+import { authorize, authorizeCapability } from "../../middleware/authorize.js";
+import { csrfProtection } from "../../middleware/csrf.js";
+import { validate, validateObjectIdParam } from "../../middleware/validate.js";
+import * as companyController from "./company.controller.js";
+import {
+  assignCompanySchema,
+  createCompanySchema,
+  listCompaniesQuerySchema,
+  updateCompanySchema
+} from "./company.validation.js";
+
+const router = Router();
+
+router.use(authenticate);
+
+router.post(
+  "/",
+  authorizeCapability(CAPABILITIES.CREATE_COMPANIES),
+  csrfProtection,
+  validate(createCompanySchema),
+  companyController.createCompany
+);
+
+router.get(
+  "/",
+  authorizeCapability(CAPABILITIES.VIEW_COMPANIES),
+  validate(listCompaniesQuerySchema, "query"),
+  companyController.listCompanies
+);
+
+router.get(
+  "/:id",
+  authorizeCapability(CAPABILITIES.VIEW_COMPANIES),
+  validateObjectIdParam("id"),
+  companyController.getCompanyById
+);
+
+router.patch(
+  "/:id",
+  authorizeCapability(CAPABILITIES.EDIT_COMPANIES),
+  csrfProtection,
+  validateObjectIdParam("id"),
+  validate(updateCompanySchema),
+  companyController.updateCompany
+);
+
+router.patch(
+  "/:id/assign",
+  authorize(ROLES.ADMIN, ROLES.SALES_MANAGER),
+  csrfProtection,
+  validateObjectIdParam("id"),
+  validate(assignCompanySchema),
+  companyController.assignCompany
+);
+
+router.patch(
+  "/:id/archive",
+  authorizeCapability(CAPABILITIES.ARCHIVE_COMPANIES),
+  csrfProtection,
+  validateObjectIdParam("id"),
+  companyController.archiveCompany
+);
+
+export default router;

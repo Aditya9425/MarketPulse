@@ -607,3 +607,84 @@ Before building Company CRUD endpoints and UI, MarketPulse needs a strict persis
 ### 15. Lessons Learned
 
 - Aligning RBAC matrices, Mongoose indexes, and Zod boundaries before writing service/controller code keeps Phase 3 endpoints thin, secure, and consistent.
+
+---
+
+## Task P3-02: Company Backend APIs, RBAC-02 Enforcement & OpenAPI Documentation
+
+**Completion Date:** 2026-12-05
+
+### 1. Task Name and Completion Date
+
+- **Task:** `P3-02` — Implement `/api/v1/companies` REST endpoints (`POST`, `GET`, `GET /:id`, `PATCH /:id`, `PATCH /:id/assign`, `PATCH /:id/archive`), RBAC-02 ownership enforcement, audit logging, and OpenAPI/API documentation.
+- **Date:** 2026-12-05
+
+### 2. Problem Being Solved
+
+With the `Companies` schema, Zod schemas, and `API-01` pagination utility in place from `P3-01`, the backend needs secure, layered REST endpoints so authorized dashboard users can create, search, filter, sort, view, update, assign, and soft-archive prospect companies.
+
+### 3. Why the Implementation Was Needed
+
+- Enforces all company business rules, `RBAC-02` Option A scoping, and `DB-01` soft-archival on the server rather than trusting frontend guards.
+- Produces immutable `AuditLogs` entries for every company mutation (`COMPANY_CREATED`, `COMPANY_UPDATED`, `COMPANY_ASSIGNED`, `COMPANY_ARCHIVED`).
+
+### 4. Technical Concepts Involved
+
+- **Thin Controllers & Service Layer Separation:** `company.controller.js` extracts `req.body`, `req.params.id`, `req.validated.query`, and `req.user`, delegates to `company.service.js`, and returns `ApiResponse` envelopes.
+- **Scope-Before-Pagination (`API-01` + `RBAC-02`):** `listCompanies` builds the MongoDB `$and` filter with `archivedAt: null` and role scope (`All`, `Team` via `getTeamMemberIds`, `Assigned`, `Campaign`) _before_ `skip`/`limit`/`countDocuments` so `meta.total` and `totalPages` are always accurate for the caller.
+- **Regex Escaping & `$and` Composition:** `escapeRegex()` sanitizes `search`, `industry`, and `location` inputs before constructing `RegExp(..., "i")`, and combining conditions in `$and` prevents `location` `$or` from overwriting `search` `$or`.
+- **Defense-in-Depth Assignment Validation:** `validateAssignee()` verifies the target user exists, is active, holds an eligible sales role (`admin`, `sales_manager`, `sales_representative`), and belongs to the Sales Manager's team when the actor is a Sales Manager.
+
+### 5. Technologies and Libraries Used
+
+- Express 5 Router, Mongoose 8, Zod 4, existing `authenticate`, `authorize`, `authorizeCapability`, `csrfProtection`, `validate`, `validateObjectIdParam`, `ownership.service.js`, and `audit.service.js`.
+
+### 6. Architecture and Data Flow
+
+`HTTP Request -> authenticate -> authorizeCapability / authorize -> csrfProtection (mutations) -> validate / validateObjectIdParam -> company.controller.js -> company.service.js (ownership + DB + recordAuditLog) -> ApiResponse`
+
+### 7. Implementation Explanation
+
+- `server/src/modules/companies/company.service.js`: Implements `createCompany`, `listCompanies`, `getCompanyById`, `updateCompany`, `assignCompany`, and `archiveCompany`.
+- `server/src/modules/companies/company.controller.js`: Wraps each handler in `asyncHandler` and returns `201` (create) or `200` (read/update/assign/archive) with `ApiResponse`.
+- `server/src/modules/companies/company.routes.js` & `server/src/app.js`: Wires middleware and mounts `/api/v1/companies`.
+- `docs/API_DOCUMENTATION.md` & `docs/openapi.yaml`: Documents all 6 endpoints, query parameters, responses, and error codes.
+
+### 8. Important Code and Design Decisions
+
+- **Sales Manager default `assignedTo` on create:** When a Sales Manager omits `assignedTo` in `POST /api/v1/companies`, `assignedTo` defaults to `actor._id` so the newly created company immediately falls within their `teamIds` scope.
+- **Sales Rep blocked from changing `assignedTo`:** Even though Sales Reps have `EDIT_COMPANIES` (`assigned`), `updateCompany` rejects `data.assignedTo !== undefined` with `403 FORBIDDEN`, and `/assign` is restricted to `admin` and `sales_manager`.
+- **Partial `location` updates:** Updating `{ location: { city: "Jaipur" } }` merges with existing `state`/`country` rather than wiping them.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Hard-coding `[]` vs. dynamic `mongoose.models.CampaignAccount` lookup:** Checking `mongoose.models.CampaignAccount` returns `[]` cleanly in Phase 3 without premature Phase 7 coupling, while automatically integrating once Phase 7 registers `CampaignAccount`.
+
+### 10. Testing and Debugging Process
+
+- Added `server/tests/integration/p3-02-companies-api.test.js` covering auth/CSRF, create/list/detail/update/assign/archive, RBAC-02 Option A scoping, archived `404`, mass-assignment `400`, invalid assignee `422`, and audit logs.
+
+### 11. Possible Technical Interview Questions
+
+1. Why must RBAC ownership filters be applied in the database query before `.skip()` and `.limit()`, rather than filtering results in JavaScript afterward?
+2. How do you safely support both `search` and `location` `$or` filters in the same Mongoose query?
+3. Why validate `assignedTo` against both `isActive` and `role` in `company.service.js`?
+
+### 12. Detailed Answers
+
+1. Filtering in memory after `.skip()`/`.limit()` produces wrong `total` counts, under-filled pages, and leaks page boundaries. Pushing ownership predicates into the MongoDB query guarantees accurate `total`, `totalPages`, and bounded memory usage.
+2. Assigning `filter.$or` twice overwrites the first condition. Pushing each `$or` block into an array and combining via `{ $and: conditions }` preserves both filters.
+3. Prevents assigning companies to deactivated users or non-sales roles (like `marketing_manager`), preserving sales workflow integrity.
+
+### 13. Follow-up Questions
+
+- How will `GET /api/v1/companies/:id` evolve in Phases 4–9? (Answer: Phase 3 returns the company profile; subsequent phases will hydrate or expose sub-endpoints for contacts, leads, activities, campaigns, and tasks.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Unescaped user input in `new RegExp(search, "i")` allowing ReDoS or regex syntax errors. `escapeRegex()` neutralizes special regex metacharacters.
+- **Mistake:** Returning `200` for an already-archived company on `PATCH /:id/archive`. Filtering `{ _id, archivedAt: null }` ensures archived records return `404 COMPANY_NOT_FOUND`.
+
+### 15. Lessons Learned
+
+- Reusing `ownership.service.js`, `pagination.js`, and `recordAuditLog` kept `company.service.js` focused purely on company business rules.

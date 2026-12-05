@@ -1,0 +1,365 @@
+import mongoose from "mongoose";
+import { ROLES, CAPABILITIES, getRoleScope, SCOPES } from "../../constants/roles.js";
+import {
+  assertAuthorized,
+  canAccessCompany,
+  canArchiveCompany,
+  canCreateCompany,
+  canModifyCompany,
+  getTeamMemberIds
+} from "../../services/authorization/ownership.service.js";
+import ApiError from "../../utils/ApiError.js";
+import { buildPaginationMeta, parsePagination } from "../../utils/pagination.js";
+import { recordAuditLog } from "../audit/audit.service.js";
+import User from "../users/user.model.js";
+import Company from "./company.model.js";
+
+const ELIGIBLE_ASSIGNEE_ROLES = new Set([
+  ROLES.ADMIN,
+  ROLES.SALES_MANAGER,
+  ROLES.SALES_REPRESENTATIVE
+]);
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function companySnapshot(company) {
+  return {
+    name: company.name,
+    website: company.website,
+    industry: company.industry,
+    location: company.location,
+    employeeCount: company.employeeCount,
+    annualRevenue: company.annualRevenue,
+    companySize: company.companySize,
+    status: company.status,
+    assignedTo: company.assignedTo ? String(company.assignedTo._id || company.assignedTo) : null,
+    archivedAt: company.archivedAt
+  };
+}
+
+/**
+ * Resolve campaign-scoped company IDs for a Marketing Manager.
+ * Returns an empty array until Phase 7 introduces CampaignAccount.
+ */
+async function getCampaignScopedCompanyIds() {
+  const CampaignAccount = mongoose.models.CampaignAccount;
+  if (!CampaignAccount) {
+    return [];
+  }
+  const rows = await CampaignAccount.find({}).select("companyId").lean();
+  return [...new Set(rows.map((row) => String(row.companyId)))];
+}
+
+/**
+ * Validate that a target assignee user exists, is active, and has an eligible sales role.
+ */
+async function validateAssignee(assigneeId, actor, teamIds = []) {
+  if (!assigneeId) return null;
+
+  const targetUser = await User.findById(assigneeId).select("_id role isActive").lean();
+  if (!targetUser || !targetUser.isActive) {
+    throw new ApiError(422, "INVALID_ASSIGNEE", "Assigned user must be an active user");
+  }
+  if (!ELIGIBLE_ASSIGNEE_ROLES.has(targetUser.role)) {
+    throw new ApiError(
+      422,
+      "INVALID_ASSIGNEE",
+      "Assigned user must be an Admin, Sales Manager, or Sales Representative"
+    );
+  }
+  if (actor.role === ROLES.SALES_MANAGER && !teamIds.includes(String(targetUser._id))) {
+    throw new ApiError(
+      403,
+      "FORBIDDEN",
+      "Sales Managers can only assign companies within their team"
+    );
+  }
+
+  return targetUser._id;
+}
+
+/**
+ * Create a new company with RBAC-02 and assignee validation.
+ */
+export async function createCompany({ data, actor, req }) {
+  const teamIds = actor.role === ROLES.SALES_MANAGER ? await getTeamMemberIds(actor._id) : [];
+
+  const resolvedAssignedTo =
+    data.assignedTo !== undefined
+      ? await validateAssignee(data.assignedTo, actor, teamIds)
+      : actor.role === ROLES.SALES_MANAGER
+        ? actor._id
+        : null;
+
+  assertAuthorized(
+    canCreateCompany(actor, { assignedTo: resolvedAssignedTo, teamIds }),
+    "You do not have permission to create this company"
+  );
+
+  const company = await Company.create({
+    name: data.name,
+    website: data.website,
+    industry: data.industry,
+    location: data.location,
+    employeeCount: data.employeeCount ?? null,
+    annualRevenue: data.annualRevenue ?? null,
+    companySize: data.companySize,
+    status: data.status,
+    assignedTo: resolvedAssignedTo,
+    createdBy: actor._id
+  });
+
+  await recordAuditLog({
+    actorId: actor._id,
+    action: "COMPANY_CREATED",
+    entityType: "Company",
+    entityId: company._id,
+    before: null,
+    after: companySnapshot(company),
+    req
+  });
+
+  return Company.findById(company._id)
+    .populate("assignedTo", "firstName lastName email role")
+    .populate("createdBy", "firstName lastName email")
+    .lean();
+}
+
+/**
+ * List active (non-archived) companies with RBAC-02 scoping, filtering, sorting, and pagination.
+ */
+export async function listCompanies({ query, actor }) {
+  const { page, limit, skip } = parsePagination({ page: query.page, limit: query.limit });
+  const scope = getRoleScope(actor.role, CAPABILITIES.VIEW_COMPANIES);
+
+  const conditions = [{ archivedAt: null }];
+
+  if (scope === SCOPES.TEAM) {
+    const teamIds = await getTeamMemberIds(actor._id);
+    conditions.push({ assignedTo: { $in: teamIds } });
+  } else if (scope === SCOPES.ASSIGNED) {
+    conditions.push({ assignedTo: actor._id });
+  } else if (scope === SCOPES.CAMPAIGN) {
+    const campaignCompanyIds = await getCampaignScopedCompanyIds();
+    conditions.push({ _id: { $in: campaignCompanyIds } });
+  } else if (scope !== SCOPES.ALL) {
+    return {
+      items: [],
+      meta: buildPaginationMeta(page, limit, 0)
+    };
+  }
+
+  if (query.industry) {
+    conditions.push({ industry: new RegExp(escapeRegex(query.industry), "i") });
+  }
+  if (query.companySize) {
+    conditions.push({ companySize: query.companySize });
+  }
+  if (query.status) {
+    conditions.push({ status: query.status });
+  }
+  if (query.location) {
+    const locRegex = new RegExp(escapeRegex(query.location), "i");
+    conditions.push({
+      $or: [
+        { "location.city": locRegex },
+        { "location.state": locRegex },
+        { "location.country": locRegex }
+      ]
+    });
+  }
+  if (query.search) {
+    const searchRegex = new RegExp(escapeRegex(query.search), "i");
+    conditions.push({
+      $or: [
+        { name: searchRegex },
+        { industry: searchRegex },
+        { website: searchRegex },
+        { "location.city": searchRegex },
+        { "location.country": searchRegex }
+      ]
+    });
+  }
+
+  const filter = conditions.length === 1 ? conditions[0] : { $and: conditions };
+  const sort = { [query.sortBy]: query.sortOrder === "asc" ? 1 : -1 };
+
+  const [items, total] = await Promise.all([
+    Company.find(filter)
+      .sort(sort)
+      .skip(skip)
+      .limit(limit)
+      .populate("assignedTo", "firstName lastName email role")
+      .lean(),
+    Company.countDocuments(filter)
+  ]);
+
+  return {
+    items,
+    meta: buildPaginationMeta(page, limit, total)
+  };
+}
+
+/**
+ * Retrieve a single non-archived company by ID with RBAC-02 ownership enforcement.
+ */
+export async function getCompanyById({ companyId, actor }) {
+  const company = await Company.findOne({ _id: companyId, archivedAt: null })
+    .populate("assignedTo", "firstName lastName email role")
+    .populate("createdBy", "firstName lastName email")
+    .lean();
+
+  if (!company) {
+    throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
+  }
+
+  const teamIds = actor.role === ROLES.SALES_MANAGER ? await getTeamMemberIds(actor._id) : [];
+  const campaignCompanyIds =
+    actor.role === ROLES.MARKETING_MANAGER ? await getCampaignScopedCompanyIds() : [];
+
+  assertAuthorized(
+    canAccessCompany(actor, company, { teamIds, campaignCompanyIds }),
+    "You do not have permission to view this company"
+  );
+
+  return company;
+}
+
+/**
+ * Update an active company's editable fields with RBAC-02 ownership and audit logging.
+ */
+export async function updateCompany({ companyId, data, actor, req }) {
+  const company = await Company.findOne({ _id: companyId, archivedAt: null });
+  if (!company) {
+    throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
+  }
+
+  const teamIds = actor.role === ROLES.SALES_MANAGER ? await getTeamMemberIds(actor._id) : [];
+
+  assertAuthorized(
+    canModifyCompany(actor, company, { teamIds }),
+    "You do not have permission to edit this company"
+  );
+
+  if (data.assignedTo !== undefined) {
+    if (actor.role === ROLES.SALES_REPRESENTATIVE) {
+      throw new ApiError(403, "FORBIDDEN", "Sales Representatives cannot reassign companies");
+    }
+    company.assignedTo = await validateAssignee(data.assignedTo, actor, teamIds);
+  }
+
+  const before = companySnapshot(company);
+
+  if (data.name !== undefined) company.name = data.name;
+  if (data.website !== undefined) company.website = data.website;
+  if (data.industry !== undefined) company.industry = data.industry;
+  if (data.employeeCount !== undefined) company.employeeCount = data.employeeCount;
+  if (data.annualRevenue !== undefined) company.annualRevenue = data.annualRevenue;
+  if (data.companySize !== undefined) company.companySize = data.companySize;
+  if (data.status !== undefined) company.status = data.status;
+
+  if (data.location !== undefined) {
+    company.location = {
+      city: data.location.city ?? company.location?.city ?? "",
+      state: data.location.state ?? company.location?.state ?? "",
+      country: data.location.country ?? company.location?.country ?? ""
+    };
+  }
+
+  await company.save();
+
+  await recordAuditLog({
+    actorId: actor._id,
+    action: "COMPANY_UPDATED",
+    entityType: "Company",
+    entityId: company._id,
+    before,
+    after: companySnapshot(company),
+    req
+  });
+
+  return Company.findById(company._id)
+    .populate("assignedTo", "firstName lastName email role")
+    .populate("createdBy", "firstName lastName email")
+    .lean();
+}
+
+/**
+ * Assign or reassign a company to an eligible sales user.
+ */
+export async function assignCompany({ companyId, assignedTo, actor, req }) {
+  if (actor.role !== ROLES.ADMIN && actor.role !== ROLES.SALES_MANAGER) {
+    throw new ApiError(403, "FORBIDDEN", "You do not have permission to assign companies");
+  }
+
+  const company = await Company.findOne({ _id: companyId, archivedAt: null });
+  if (!company) {
+    throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
+  }
+
+  const teamIds = actor.role === ROLES.SALES_MANAGER ? await getTeamMemberIds(actor._id) : [];
+
+  assertAuthorized(
+    canModifyCompany(actor, company, { teamIds }),
+    "You do not have permission to assign this company"
+  );
+
+  const resolvedAssigneeId = await validateAssignee(assignedTo, actor, teamIds);
+  const before = { assignedTo: company.assignedTo ? String(company.assignedTo) : null };
+
+  company.assignedTo = resolvedAssigneeId;
+  await company.save();
+
+  await recordAuditLog({
+    actorId: actor._id,
+    action: "COMPANY_ASSIGNED",
+    entityType: "Company",
+    entityId: company._id,
+    before,
+    after: { assignedTo: String(resolvedAssigneeId) },
+    req
+  });
+
+  return Company.findById(company._id)
+    .populate("assignedTo", "firstName lastName email role")
+    .populate("createdBy", "firstName lastName email")
+    .lean();
+}
+
+/**
+ * Soft-archive a company via archivedAt (DB-01) with RBAC-02 ownership and audit logging.
+ */
+export async function archiveCompany({ companyId, actor, req }) {
+  const company = await Company.findOne({ _id: companyId, archivedAt: null });
+  if (!company) {
+    throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
+  }
+
+  const teamIds = actor.role === ROLES.SALES_MANAGER ? await getTeamMemberIds(actor._id) : [];
+
+  assertAuthorized(
+    canArchiveCompany(actor, company, { teamIds }),
+    "You do not have permission to archive this company"
+  );
+
+  const before = { archivedAt: company.archivedAt };
+  company.archivedAt = new Date();
+  await company.save();
+
+  await recordAuditLog({
+    actorId: actor._id,
+    action: "COMPANY_ARCHIVED",
+    entityType: "Company",
+    entityId: company._id,
+    before,
+    after: { archivedAt: company.archivedAt },
+    req
+  });
+
+  return Company.findById(company._id)
+    .populate("assignedTo", "firstName lastName email role")
+    .populate("createdBy", "firstName lastName email")
+    .lean();
+}

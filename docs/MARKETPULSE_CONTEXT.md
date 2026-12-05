@@ -105,8 +105,8 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
 
 ## F. Current Project State
 
-- **Current Phase:** Phase 2 Complete -> **Phase 3 In Progress** (`P3-01` completed).
-- **Current / Latest Completed Task:** `P3-01` Company Constants, Schema, Validation, Pagination & `RBAC-02` Alignment (completed 2026-12-05).
+- **Current Phase:** Phase 2 Complete -> **Phase 3 In Progress** (`P3-01` & `P3-02` completed).
+- **Current / Latest Completed Task:** `P3-02` Company Backend APIs, RBAC-02 Enforcement & OpenAPI Documentation (completed 2026-12-05).
 - **Latest Git Commit:** `204b4c5` (`docs(context): create persistent project context and handover document`) on `main` (pushed to `origin/main` along with `97b12e6`).
 - **Branch & Remote State:** `main` is synced with `origin/main` (`4881646..204b4c5`). Working tree is clean (`.env` is ignored).
 - **Latest Verified Local Checks:**

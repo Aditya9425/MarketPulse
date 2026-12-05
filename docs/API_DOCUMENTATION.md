@@ -43,3 +43,30 @@ All endpoints require `authenticate` + `authorize("admin")`.
   - **Server-supported query parameters:** `page` (default `1`), `limit` (default `20`, max `100`), `action` (exact match), `entityType` (exact match).
   - **Client-side scope:** [AuditLogsPage.jsx](file:///Users/adityabathla9/Projects/MarketPulse/client/src/modules/audit/AuditLogsPage.jsx) filters by `actor`/`entityId` and `fromDate`/`toDate` strictly within the currently fetched page (bounded to `limit=20`). Full-collection search/date-range filtering would require a future backend query-parameter enhancement.
   - **Immutability:** Read-only; updates and deletes are blocked at both API and Mongoose layers.
+
+## 5. Company Management (`/api/v1/companies`)
+
+All endpoints require `authenticate` (HTTP-only `mp_access_token` cookie). State-changing `POST`/`PATCH` endpoints require `csrfProtection` (`mp_csrf_token` cookie + `X-CSRF-Token` header + Origin allowlist). Archived companies (`archivedAt != null`) are excluded from all standard list, detail, update, assign, and archive operations (`DB-01`).
+
+| Method  | Endpoint                 | CSRF | Role / Ownership Scope (`RBAC-02` Option A)                                                                      | Description                                                                |
+| :------ | :----------------------- | :--- | :--------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------- |
+| `POST`  | `/companies`             | Yes  | `admin` (`all`), `sales_manager` (`team`; defaults `assignedTo` to self if omitted)                              | Creates a company; validates active sales assignee; logs `COMPANY_CREATED` |
+| `GET`   | `/companies`             | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`), `marketing_manager` (`campaign`) | Lists active companies with search, filters, sorting, and pagination       |
+| `GET`   | `/companies/:id`         | No   | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`), `marketing_manager` (`campaign`) | Returns active company profile (`404` if missing or archived)              |
+| `PATCH` | `/companies/:id`         | Yes  | `admin` (`all`), `sales_manager` (`team`), `sales_representative` (`assigned`, cannot change `assignedTo`)       | Updates editable company fields; logs `COMPANY_UPDATED`                    |
+| `PATCH` | `/companies/:id/assign`  | Yes  | `admin` (`all`), `sales_manager` (`team` — both current and target assignee must be in team)                     | Assigns/reassigns company to active sales user; logs `COMPANY_ASSIGNED`    |
+| `PATCH` | `/companies/:id/archive` | Yes  | `admin` (`all`), `sales_manager` (`team`)                                                                        | Soft-archives company (`archivedAt = now`); logs `COMPANY_ARCHIVED`        |
+
+### Query Parameters (`GET /api/v1/companies`, `API-01`)
+
+- **Pagination:** `page` (int `>= 1`, default `1`), `limit` (int `1..100`, default `20`). Returns `meta: { page, limit, total, totalPages }`.
+- **Search & Filters:** `search` (case-insensitive across `name`, `industry`, `website`, `location.city`, `location.country`), `industry` (case-insensitive), `location` (case-insensitive across `city`, `state`, `country`), `companySize` (`Small` | `Medium` | `Large`), `status` (`Prospect` | `Customer` | `Inactive`).
+- **Sorting (allowlisted):** `sortBy` (`intentScore` | `annualRevenue` | `createdAt` | `name`, default `createdAt`), `sortOrder` (`asc` | `desc`, default `desc`).
+
+### Validation & Error Responses
+
+- **Mass-assignment protection:** `.strict()` Zod schemas reject `intentScore`, `intentClassification`, `createdBy`, and `archivedAt` (`400 VALIDATION_ERROR`).
+- **Invalid `:id`:** Non-ObjectId `:id` returns `400 INVALID_ID`.
+- **Invalid assignee:** Inactive or non-sales user (`marketing_manager`) returns `422 INVALID_ASSIGNEE`.
+- **Cross-scope / unauthorized access:** Returns `403 PERMISSION_DENIED` (capability) or `403 FORBIDDEN` (record ownership).
+- **Missing / archived company:** Returns `404 COMPANY_NOT_FOUND`.
