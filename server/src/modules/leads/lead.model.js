@@ -114,6 +114,12 @@ const leadSchema = new mongoose.Schema(
       type: Date,
       default: null
     },
+    sourceEventId: {
+      type: String,
+      trim: true,
+      maxlength: 128,
+      default: undefined
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -134,6 +140,13 @@ leadSchema.index({ assignedTo: 1, status: 1, archivedAt: 1 });
 leadSchema.index({ status: 1, archivedAt: 1 });
 leadSchema.index({ nextFollowUpAt: 1 });
 leadSchema.index({ archivedAt: 1, createdAt: -1 });
+leadSchema.index(
+  { sourceEventId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { sourceEventId: { $type: "string" } }
+  }
+);
 
 const Lead = mongoose.models.Lead || mongoose.model("Lead", leadSchema);
 

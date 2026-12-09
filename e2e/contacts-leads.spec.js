@@ -116,6 +116,18 @@ async function setupPhase4Mocks(page, user = ADMIN_USER) {
     })
   );
 
+  await page.route("**/api/v1/companies/*/activities*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: true,
+        data: { activities: [] },
+        meta: { page: 1, limit: 10, total: 0, totalPages: 1 }
+      })
+    })
+  );
+
   await page.route("**/api/v1/companies*", (route) =>
     route.fulfill({
       status: 200,
@@ -274,7 +286,7 @@ test.describe("Phase 4 Contacts, Leads & Company Details E2E", () => {
     await page.getByLabel(/^email/i).fill("ananya@aurelia.test");
     await page.getByLabel(/associated company/i).selectOption("comp-1");
     await page.getByRole("button", { name: /create contact/i }).click();
-    await expect(page.getByText("Ananya Joshi")).toBeVisible();
+    await expect(page.getByText("Ananya Joshi", { exact: true })).toBeVisible();
 
     // Lead Details lifecycle, notes, assignment
     await page.goto(`${DASHBOARD_URL}/leads/lead-1`);

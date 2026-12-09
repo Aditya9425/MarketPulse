@@ -4,6 +4,8 @@ import { authenticate } from "../../middleware/authenticate.js";
 import { authorize, authorizeCapability } from "../../middleware/authorize.js";
 import { csrfProtection } from "../../middleware/csrf.js";
 import { validate, validateObjectIdParam } from "../../middleware/validate.js";
+import * as activityController from "../activities/activity.controller.js";
+import { listCompanyActivitiesQuerySchema } from "../activities/activity.validation.js";
 import * as companyController from "./company.controller.js";
 import {
   assignCompanySchema,
@@ -30,6 +32,14 @@ router.get(
   authorizeCapability(CAPABILITIES.VIEW_COMPANIES),
   validate(listCompaniesQuerySchema, "query"),
   companyController.listCompanies
+);
+
+router.get(
+  "/:id/activities",
+  authorizeCapability(CAPABILITIES.VIEW_COMPANIES),
+  validateObjectIdParam("id"),
+  validate(listCompanyActivitiesQuerySchema, "query"),
+  activityController.listCompanyActivities
 );
 
 router.get(

@@ -55,8 +55,10 @@ function populateLeadQuery(query) {
 /**
  * Validate that a target assignee user exists, is active, and has an eligible sales role.
  */
-async function resolveEligibleAssignee(assigneeId) {
-  const targetUser = await User.findById(assigneeId).select("_id role isActive").lean();
+async function resolveEligibleAssignee(assigneeId, session = null) {
+  const query = User.findById(assigneeId).select("_id role isActive");
+  if (session) query.session(session);
+  const targetUser = await query.lean();
   if (!targetUser || !targetUser.isActive) {
     throw new ApiError(422, "INVALID_ASSIGNEE", "Assigned user must be an active user");
   }
@@ -73,10 +75,12 @@ async function resolveEligibleAssignee(assigneeId) {
 /**
  * Validate that an optional contactId exists, is not archived, and belongs to the same company.
  */
-async function validateSameCompanyContact(contactId, companyId) {
+async function validateSameCompanyContact(contactId, companyId, session = null) {
   if (!contactId) return null;
 
-  const contact = await Contact.findById(contactId).select("_id companyId archivedAt").lean();
+  const query = Contact.findById(contactId).select("_id companyId archivedAt");
+  if (session) query.session(session);
+  const contact = await query.lean();
   if (!contact || contact.archivedAt !== null) {
     throw new ApiError(
       422,
@@ -96,11 +100,20 @@ async function validateSameCompanyContact(contactId, companyId) {
 
 /**
  * Create a new lead for an active company with optional same-company contact and RBAC-02 checks.
+ * Supports optional sourceEventId and Mongoose session for transactional website enquiry ingestion.
  */
-export async function createLead({ data, actor, req }) {
-  const company = await Company.findOne({ _id: data.companyId, archivedAt: null })
-    .select("_id name assignedTo")
-    .lean();
+export async function createLead({
+  data,
+  actor,
+  req = null,
+  sourceEventId = undefined,
+  session = null
+}) {
+  const companyQuery = Company.findOne({ _id: data.companyId, archivedAt: null }).select(
+    "_id name assignedTo"
+  );
+  if (session) companyQuery.session(session);
+  const company = await companyQuery.lean();
   if (!company) {
     throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
   }
@@ -108,20 +121,20 @@ export async function createLead({ data, actor, req }) {
   const teamIds = actor.role === ROLES.SALES_MANAGER ? await getTeamMemberIds(actor._id) : [];
 
   const targetAssigneeId = data.assignedTo ?? actor._id;
-  const targetUser = await resolveEligibleAssignee(targetAssigneeId);
+  const targetUser = await resolveEligibleAssignee(targetAssigneeId, session);
 
   assertAuthorized(
     canCreateLead(actor, company, { assignedTo: targetUser._id, teamIds }),
     "You do not have permission to create a lead for this company or assignee"
   );
 
-  const resolvedContactId = await validateSameCompanyContact(data.contactId, company._id);
+  const resolvedContactId = await validateSameCompanyContact(data.contactId, company._id, session);
 
   const initialNotes = data.initialNote
     ? [{ text: data.initialNote, createdBy: actor._id, createdAt: new Date() }]
     : [];
 
-  const lead = await Lead.create({
+  const leadPayload = {
     title: data.title,
     companyId: company._id,
     contactId: resolvedContactId,
@@ -132,8 +145,19 @@ export async function createLead({ data, actor, req }) {
     nextFollowUpAt: data.nextFollowUpAt ?? null,
     notes: initialNotes,
     statusHistory: [],
-    createdBy: actor._id
-  });
+    createdBy: actor._id,
+    ...(typeof sourceEventId === "string" && sourceEventId.trim()
+      ? { sourceEventId: sourceEventId.trim() }
+      : {})
+  };
+
+  let lead;
+  if (session) {
+    const [created] = await Lead.create([leadPayload], { session });
+    lead = created;
+  } else {
+    lead = await Lead.create(leadPayload);
+  }
 
   await recordAuditLog({
     actorId: actor._id,
@@ -142,10 +166,18 @@ export async function createLead({ data, actor, req }) {
     entityId: lead._id,
     before: null,
     after: leadSnapshot(lead),
-    req
+    req,
+    session,
+    deduplicationKey:
+      typeof sourceEventId === "string" && sourceEventId.trim()
+        ? `LEAD_CREATED:enquiry:${sourceEventId.trim()}`
+        : undefined,
+    throwOnError: Boolean(session)
   });
 
-  return populateLeadQuery(Lead.findById(lead._id)).lean();
+  const populatedQuery = populateLeadQuery(Lead.findById(lead._id));
+  if (session) populatedQuery.session(session);
+  return populatedQuery.lean();
 }
 
 /**

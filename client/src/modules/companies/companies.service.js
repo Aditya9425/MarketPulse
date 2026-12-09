@@ -48,3 +48,20 @@ export async function restoreCompany(companyId) {
   const response = await api.patch(`/companies/${companyId}/restore`);
   return response.data.data.company;
 }
+
+export async function listCompanyActivities(companyId, params = {}, { signal } = {}) {
+  const cleanParams = {};
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== "" && value !== null && value !== undefined) {
+      cleanParams[key] = value;
+    }
+  }
+  const response = await api.get(`/companies/${companyId}/activities`, {
+    params: cleanParams,
+    signal
+  });
+  return {
+    activities: response.data.data.activities,
+    meta: response.data.meta
+  };
+}

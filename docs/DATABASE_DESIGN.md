@@ -148,47 +148,60 @@ Append-only security and administrative audit trail (`actorId`, `action`, `entit
 | `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`)                                                                  |
 | `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                                                                                               |
 
-**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ assignedTo: 1, status: 1, archivedAt: 1 }`, `{ status: 1, archivedAt: 1 }`, `{ nextFollowUpAt: 1 }`, `{ archivedAt: 1, createdAt: -1 }`.
+**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ assignedTo: 1, status: 1, archivedAt: 1 }`, `{ status: 1, archivedAt: 1 }`, `{ nextFollowUpAt: 1 }`, `{ archivedAt: 1, createdAt: -1 }`, `{ sourceEventId: 1 }` (unique partial index where `sourceEventId` is a string).
 
 ---
 
-## 4. Implemented Collections (Phase 4)
+## 5. Implemented Collections (Phase 5 — Website Activity Tracking)
 
-### 4.1 `Contacts` (`server/src/modules/contacts/contact.model.js`)
+### 5.1 `Activities` (`server/src/modules/activities/activity.model.js`)
 
-| Field                    | Type       | Required | Constraints / Notes                              |
-| :----------------------- | :--------- | :------- | :----------------------------------------------- |
-| `_id`                    | `ObjectId` | Yes      | Primary key                                      |
-| `firstName`              | `String`   | Yes      | Trimmed, 1–60 chars                              |
-| `lastName`               | `String`   | Yes      | Trimmed, 1–60 chars                              |
-| `email`                  | `String`   | Yes      | Trimmed, lowercase, max 254 chars                |
-| `phone`                  | `String`   | No       | Trimmed, max 30 chars, default `""`              |
-| `designation`            | `String`   | No       | Trimmed, max 100 chars, default `""`             |
-| `companyId`              | `ObjectId` | Yes      | Ref `Companies` (must exist and not be archived) |
-| `createdBy`              | `ObjectId` | Yes      | Ref `Users`                                      |
-| `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`) |
-| `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                              |
+Immutable website engagement events. Phase 5 persists `pointsAwarded: 0`, `processingStatus: "pending_scoring"`, and `scoredAt: null`; Phase 6 transitions scoring fields via `{ _allowScoringUpdate: true }`.
 
-**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ email: 1 }`, `{ firstName: 1, lastName: 1 }`, `{ archivedAt: 1, createdAt: -1 }`.
+| Field              | Type       | Required | Constraints / Notes                                                                                                                                     |
+| :----------------- | :--------- | :------- | :------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `_id`              | `ObjectId` | Yes      | Primary key                                                                                                                                             |
+| `eventId`          | `String`   | Yes      | Trimmed, max 128 chars, **unique index**, `immutable: true`                                                                                             |
+| `companyId`        | `ObjectId` | No       | Ref `Companies`, default `null`, `immutable: true`                                                                                                      |
+| `enquiryId`        | `ObjectId` | No       | Ref `Enquiries`, default `null`, `immutable: true`                                                                                                      |
+| `visitorId`        | `String`   | Yes      | Pseudonymous browser ID, max 128 chars, `immutable: true`                                                                                               |
+| `sessionId`        | `String`   | Yes      | Session ID, max 128 chars, `immutable: true`                                                                                                            |
+| `eventType`        | `String`   | Yes      | Enum: `homepage_visit`, `product_page_visit`, `pricing_page_visit`, `brochure_download`, `contact_form_submission`, `repeated_visit`, `immutable: true` |
+| `page`             | `String`   | Yes      | Relative path, max 255 chars, `immutable: true`                                                                                                         |
+| `metadata`         | `Mixed`    | No       | Sanitized non-PII metadata, default `{}`, `immutable: true`                                                                                             |
+| `pointsAwarded`    | `Number`   | Yes      | `0–100`, default `0` (server-authoritative)                                                                                                             |
+| `processingStatus` | `String`   | Yes      | Enum: `pending_scoring`, `scored`, `scoring_failed` (default `pending_scoring`)                                                                         |
+| `processingError`  | `String`   | No       | Max 500 chars, default `""`                                                                                                                             |
+| `occurredAt`       | `Date`     | Yes      | `immutable: true`                                                                                                                                       |
+| `processedAt`      | `Date`     | Yes      | Ingestion timestamp, `immutable: true`                                                                                                                  |
+| `scoredAt`         | `Date`     | No       | Default `null` (populated in Phase 6)                                                                                                                   |
+| `createdAt`        | `Date`     | Yes      | Mongoose timestamp (`updatedAt: false`)                                                                                                                 |
 
-### 4.2 `Leads` (`server/src/modules/leads/lead.model.js`)
+**Indexes:** `{ eventId: 1 }` (unique), `{ companyId: 1, occurredAt: -1 }`, `{ visitorId: 1, sessionId: 1 }`, `{ eventType: 1, occurredAt: -1 }`, `{ processingStatus: 1, companyId: 1, occurredAt: 1 }`.
 
-| Field                    | Type       | Required | Constraints / Notes                                                                                               |
-| :----------------------- | :--------- | :------- | :---------------------------------------------------------------------------------------------------------------- |
-| `_id`                    | `ObjectId` | Yes      | Primary key                                                                                                       |
-| `title`                  | `String`   | Yes      | Trimmed, 1–150 chars                                                                                              |
-| `companyId`              | `ObjectId` | Yes      | Ref `Companies` (must exist and not be archived)                                                                  |
-| `contactId`              | `ObjectId` | No       | Ref `Contacts`, default `null` (must belong to same `companyId`)                                                  |
-| `assignedTo`             | `ObjectId` | Yes      | Ref `Users` (active `admin`, `sales_manager`, or `sales_representative`)                                          |
-| `status`                 | `String`   | Yes      | Enum (`LEAD-01`): `New`, `Contacted`, `Qualified`, `Proposal`, `Negotiation`, `Converted`, `Lost` (default `New`) |
-| `estimatedValue`         | `Number`   | No       | `min: 0`, default `0`                                                                                             |
-| `currency`               | `String`   | No       | Trimmed, uppercase, max 10 chars, default `"INR"`                                                                 |
-| `nextFollowUpAt`         | `Date`     | No       | Default `null`; optional follow-up date (full Tasks deferred to Phase 9)                                          |
-| `notes`                  | `Array`    | No       | Subdocuments `{ _id, text (1–2000), createdBy (Ref `Users`), createdAt }`                                         |
-| `statusHistory`          | `Array`    | No       | Subdocuments `{ fromStatus, toStatus, changedBy (Ref `Users`), changedAt, note }`                                 |
-| `convertedAt`            | `Date`     | No       | Default `null`; set automatically when entering `Converted`                                                       |
-| `createdBy`              | `ObjectId` | Yes      | Ref `Users`                                                                                                       |
-| `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`)                                                                  |
-| `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                                                                                               |
+### 5.2 `Enquiries` (`server/src/modules/tracking/enquiry.model.js`)
 
-**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ assignedTo: 1, status: 1, archivedAt: 1 }`, `{ status: 1, archivedAt: 1 }`, `{ nextFollowUpAt: 1 }`, `{ archivedAt: 1, createdAt: -1 }`.
+Stores website contact form submissions separately from anonymous browsing events, including deterministic matching status and fenced processing-lease recovery fields.
+
+| Field                                            | Type       | Required | Constraints / Notes                                                                                                |
+| :----------------------------------------------- | :--------- | :------- | :----------------------------------------------------------------------------------------------------------------- |
+| `_id`                                            | `ObjectId` | Yes      | Primary key                                                                                                        |
+| `eventId`                                        | `String`   | Yes      | Trimmed, max 128 chars, **unique index**, `immutable: true`                                                        |
+| `visitorId`, `sessionId`                         | `String`   | Yes      | Max 128 chars, `immutable: true`                                                                                   |
+| `firstName`, `lastName`                          | `String`   | Yes      | Trimmed, 1–60 chars                                                                                                |
+| `email`                                          | `String`   | Yes      | Trimmed, lowercase, max 254 chars                                                                                  |
+| `phone`, `designation`                           | `String`   | No       | Trimmed, max 30 / 100 chars                                                                                        |
+| `companyName`                                    | `String`   | Yes      | Trimmed, 1–150 chars                                                                                               |
+| `companyWebsite`                                 | `String`   | No       | Trimmed, max 255 chars                                                                                             |
+| `message`                                        | `String`   | Yes      | Trimmed, 1–2000 chars                                                                                              |
+| `matchStatus`                                    | `String`   | Yes      | Enum: `matched`, `unmatched`, `ambiguous`                                                                          |
+| `matchReason`                                    | `String`   | No       | e.g., `existing_crm_contact`, `corporate_domain_unverified`, `multiple_matching_companies`, `conflicting_evidence` |
+| `processingState`                                | `String`   | Yes      | Enum: `received`, `processing`, `contact_linked`, `lead_created`, `completed`, `unmatched_completed`, `failed`     |
+| `processingLockId`                               | `String`   | No       | Fenced lease lock UUID (`null` when released)                                                                      |
+| `processingLockedAt`                             | `Date`     | No       | Lease acquisition timestamp                                                                                        |
+| `processingLeaseExpiresAt`                       | `Date`     | No       | Lease expiration timestamp (30s TTL)                                                                               |
+| `lastError`                                      | `String`   | No       | Max 500 chars                                                                                                      |
+| `companyId`, `contactId`, `leadId`, `activityId` | `ObjectId` | No       | Resolved CRM/activity references (`null` for unmatched/ambiguous)                                                  |
+| `submittedAt`                                    | `Date`     | Yes      | Default `Date.now`                                                                                                 |
+
+**Indexes:** `{ eventId: 1 }` (unique), `{ matchStatus: 1, submittedAt: -1 }`, `{ companyId: 1, submittedAt: -1 }`, `{ processingState: 1, processingLeaseExpiresAt: 1 }`.

@@ -74,14 +74,19 @@ MarketPulse/
 │   │   ├── app.js           # Express app setup (isolated from server startup)
 │   │   └── server.js        # HTTP server, MongoDB connection, graceful shutdown
 │   └── tests/integration/   # Vitest + Supertest integration tests
-├── demo-website/            # Jewellery ERP demo website (scaffolded in P1-04)
-│   ├── public/              # favicon.svg
+├── demo-website/            # Jewellery ERP demo website (Phase 5: pages, consent, tracking SDK, theme toggle)
+│   ├── public/              # favicon.svg, brochures/aurelia-erp-brochure.pdf
 │   ├── src/
-│   │   ├── styles/          # globals.css
-│   │   ├── tracking/        # Isolated tracking placeholder (tracker.js)
-│   │   ├── App.jsx          # Demo website shell
+│   │   ├── components/      # ConsentBanner.jsx, DemoLayout.jsx, ThemeToggle.jsx
+│   │   ├── hooks/           # useDemoTheme.js
+│   │   ├── pages/           # Home.jsx, Product.jsx, Pricing.jsx, About.jsx, Contact.jsx
+│   │   ├── services/        # trackingApi.js
+│   │   ├── styles/          # globals.css (Light/Dark CSS tokens)
+│   │   ├── tracking/        # Isolated tracking SDK (visitor, session, eventQueue, tracker)
+│   │   ├── App.jsx          # BrowserRouter routes & route-view tracking
 │   │   └── main.jsx         # Entry point
-│   └── vite.config.js       # Vite configuration (port 5174)
+│   ├── tests/               # Vitest SDK, UI, and theme tests
+│   └── vite.config.js       # Vite & Vitest configuration (port 5174, envDir: "..")
 ├── docs/                    # Project & engineering documentation
 │   ├── INTERVIEW_PREPARATION.md
 │   └── DEVELOPMENT_LOG.md
@@ -123,6 +128,7 @@ npm audit
 # Unit & integration tests
 npm run test:server
 npm run test:client
+npm test --workspace=demo-website
 
 # Production builds
 npm run build:client
@@ -164,10 +170,12 @@ npm run test:e2e
 - **Phase 2:** Authentication & Authorization (RBAC, CSRF, Audit Logs, Password Reset) — **Completed** (`P2-01` through `P2-05` completed)
 - **Phase 3:** Company Management — **Completed** (`P3-01` through `P3-05.3` completed)
 - **Phase 4:** Contact & Lead Management — **Completed** (`P4-01` through `P4-06` completed)
-- **Phases 5–10:** Demo Website/Tracking, Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
+- **Phase 5:** Website Activity Tracking & Demo Website — **Completed** (`P5-01` through `P5-06` completed; scoring deferred to Phase 6 via approved Phase 0 Scoring Addendum)
+- **Phases 6–10:** Buying-Intent Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
 
 ## Known Limitations
 
-- Demo website (`demo-website/`) contains only the foundation shell and an inactive tracking placeholder (`initTrackingPlaceholder`); product/pricing/contact pages and tracking SDK are deferred to Phase 5.
-- Real-DB MongoDB integration tests (`p2-db-integration.test.js`, `p3-db-integration.test.js`) are skipped locally when `TEST_MONGODB_URI` is unset.
-- Marketing Manager positive campaign-scoped tests, Tasks/Reminders, and Notifications/Socket.IO are deferred to Phases 7–9 per the approved roadmap.
+- **Phase 6 Scoring Deferred:** Under the approved Phase 0 Scoring Addendum, Phase 5 persists `Activities` with `pointsAwarded: 0` and `processingStatus: "pending_scoring"`, leaving `Company.intentScore` unchanged until Phase 6 implements the deterministic scoring engine.
+- **Unmatched / Ambiguous Enquiries:** Preserved safely in `Enquiries` (`companyId: null`); a manual review/conversion UI is deferred.
+- **Real-DB MongoDB Integration Tests:** `p2-db-integration.test.js` (3 tests) and `p3-db-integration.test.js` (1 test) are skipped locally when `TEST_MONGODB_URI` is unset, and Phase 5 transaction/index recovery tests currently run against mocked Mongoose models rather than a live replica-set `mongod`.
+- **Deferred Modules:** Marketing Manager positive campaign-scoped tests, Tasks/Reminders, and Notifications/Socket.IO are deferred to Phases 7–9 per the approved roadmap.

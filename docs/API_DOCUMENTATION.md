@@ -133,3 +133,23 @@ All endpoints require `authenticate` (HTTP-only `mp_access_token` cookie). State
 ### Error Cases
 
 - `400 VALIDATION_ERROR` (strict Zod schema), `400 INVALID_ID`, `403 PERMISSION_DENIED` / `403 FORBIDDEN`, `404 COMPANY_NOT_FOUND` / `404 LEAD_NOT_FOUND`, `409 INVALID_STATUS_TRANSITION` / `409 LEAD_NOT_ARCHIVED`, `422 INVALID_CONTACT` (cross-company or archived contact) / `422 INVALID_ASSIGNEE`.
+
+## 8. Website Activity Tracking (`/api/v1/tracking` & `/api/v1/companies/:id/activities`)
+
+Public tracking endpoints enforce `validateOrigin` (`DEMO_WEBSITE_URL` / `CLIENT_URL`), `trackingRateLimiter` (60 req/min/IP), a `16KB` payload limit, and strict Zod validation. Phase 5 persists `pointsAwarded: 0` and `processingStatus: "pending_scoring"` without modifying `Company.intentScore` (deferred to Phase 6).
+
+| Method | Endpoint                    | Auth   | Origin / CSRF                | Description                                                                                                                                                                                                                                          |
+| :----- | :-------------------------- | :----- | :--------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/tracking/events`          | Public | `validateOrigin`             | Ingests anonymous browsing/brochure events (`homepage_visit`, `product_page_visit`, `pricing_page_visit`, `brochure_download`, `repeated_visit`) idempotently (`201` new, `200` duplicate `eventId`)                                                 |
+| `POST` | `/tracking/enquiries`       | Public | `validateOrigin`             | Persists contact enquiry; associates strictly on existing active CRM Contact without conflicts; creates `Lead` + `AuditLog` + `Activity` transactionally (or via fenced lease recovery); preserves unmatched/ambiguous enquiries (`companyId: null`) |
+| `GET`  | `/companies/:id/activities` | Cookie | `RBAC-02` (`VIEW_COMPANIES`) | Lists paginated activities for an active company (`API-01`: `page`, `limit`, optional `eventType`)                                                                                                                                                   |
+
+## 8. Website Activity Tracking (`/api/v1/tracking` & `/api/v1/companies/:id/activities`)
+
+Public tracking endpoints enforce `validateOrigin` (`DEMO_WEBSITE_URL` / `CLIENT_URL`), `trackingRateLimiter` (60 req/min/IP), a `16KB` payload limit, and strict Zod validation. Phase 5 persists `pointsAwarded: 0` and `processingStatus: "pending_scoring"` without modifying `Company.intentScore` (deferred to Phase 6).
+
+| Method | Endpoint                    | Auth   | Origin / CSRF                | Description                                                                                                                                                                                                                                          |
+| :----- | :-------------------------- | :----- | :--------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST` | `/tracking/events`          | Public | `validateOrigin`             | Ingests anonymous browsing/brochure events (`homepage_visit`, `product_page_visit`, `pricing_page_visit`, `brochure_download`, `repeated_visit`) idempotently (`201` new, `200` duplicate `eventId`)                                                 |
+| `POST` | `/tracking/enquiries`       | Public | `validateOrigin`             | Persists contact enquiry; associates strictly on existing active CRM Contact without conflicts; creates `Lead` + `AuditLog` + `Activity` transactionally (or via fenced lease recovery); preserves unmatched/ambiguous enquiries (`companyId: null`) |
+| `GET`  | `/companies/:id/activities` | Cookie | `RBAC-02` (`VIEW_COMPANIES`) | Lists paginated activities for an active company (`API-01`: `page`, `limit`, optional `eventType`)                                                                                                                                                   |

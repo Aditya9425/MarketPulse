@@ -50,6 +50,12 @@ const auditLogSchema = new mongoose.Schema(
       type: String,
       default: "",
       maxlength: 512
+    },
+    deduplicationKey: {
+      type: String,
+      trim: true,
+      maxlength: 160,
+      default: undefined
     }
   },
   {
@@ -62,6 +68,13 @@ auditLogSchema.index({ actorId: 1, timestamp: -1 });
 auditLogSchema.index({ entityType: 1, entityId: 1, timestamp: -1 });
 auditLogSchema.index({ action: 1, timestamp: -1 });
 auditLogSchema.index({ timestamp: -1 });
+auditLogSchema.index(
+  { deduplicationKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { deduplicationKey: { $type: "string" } }
+  }
+);
 
 // Enforce append-only semantics at the ODM layer
 for (const op of [

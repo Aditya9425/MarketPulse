@@ -36,6 +36,7 @@ function sanitizeAuditPayload(value) {
 
 /**
  * Append an immutable audit log record without exposing sensitive fields.
+ * Supports optional MongoDB session propagation and deduplicationKey for idempotent writes.
  */
 export async function recordAuditLog({
   actorId = null,
@@ -44,22 +45,48 @@ export async function recordAuditLog({
   entityId = null,
   before = null,
   after = null,
-  req = null
+  req = null,
+  session = null,
+  deduplicationKey = undefined,
+  throwOnError = false
 }) {
+  const payload = {
+    actorId,
+    action,
+    entityType,
+    entityId,
+    before: sanitizeAuditPayload(before),
+    after: sanitizeAuditPayload(after),
+    timestamp: new Date(),
+    requestId: req?.id || "unknown",
+    ipAddress: req?.ip || "",
+    userAgent: req?.get?.("user-agent")?.slice(0, 512) || "",
+    ...(typeof deduplicationKey === "string" && deduplicationKey.trim()
+      ? { deduplicationKey: deduplicationKey.trim() }
+      : {})
+  };
+
   try {
-    return await AuditLog.create({
-      actorId,
-      action,
-      entityType,
-      entityId,
-      before: sanitizeAuditPayload(before),
-      after: sanitizeAuditPayload(after),
-      timestamp: new Date(),
-      requestId: req?.id || "unknown",
-      ipAddress: req?.ip || "",
-      userAgent: req?.get?.("user-agent")?.slice(0, 512) || ""
-    });
+    if (session) {
+      const [created] = await AuditLog.create([payload], { session });
+      return created;
+    }
+    return await AuditLog.create(payload);
   } catch (error) {
+    // Inside an active transaction, never swallow 11000 or write errors because
+    // MongoDB may have aborted the transaction on the server.
+    if (throwOnError || session) {
+      logger.error(
+        { err: error.message, action, entityType, requestId: req?.id },
+        "Failed to persist transactional audit log"
+      );
+      throw error;
+    }
+
+    if (error?.code === 11000 && payload.deduplicationKey) {
+      return null;
+    }
+
     logger.error(
       { err: error.message, action, entityType, requestId: req?.id },
       "Failed to persist audit log"

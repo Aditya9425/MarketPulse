@@ -19,6 +19,7 @@ import {
   getCompanyById,
   restoreCompany
 } from "./companies.service.js";
+import { CompanyActivityTimeline } from "./CompanyActivityTimeline.jsx";
 import { CompanyFormModal } from "./CompanyFormModal.jsx";
 import { IntentBadge } from "./IntentBadge.jsx";
 
@@ -480,12 +481,7 @@ export function CompanyDetailsPage() {
           )}
         </section>
 
-        <section className="mp-card" aria-label="Activity timeline">
-          <h3 className="mp-card-title">Website Activity Timeline</h3>
-          <p className="mp-text-muted">
-            No tracked activities yet. Demo website event tracking will be integrated in Phase 5.
-          </p>
-        </section>
+        <CompanyActivityTimeline companyId={id} isArchived={Boolean(company.archivedAt)} />
 
         <section className="mp-card" aria-label="Related tasks">
           <h3 className="mp-card-title">Related Tasks</h3>

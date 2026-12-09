@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: MarketPulse API
   version: 1.0.0
-  description: MarketPulse B2B Sales & Marketing Intelligence Platform REST API (Phase 1 – Phase 4).
+  description: MarketPulse B2B Sales & Marketing Intelligence Platform REST API (Phase 1 – Phase 5).
 servers:
   - url: http://localhost:5001/api/v1
     description: Local development server
@@ -692,3 +692,209 @@ paths:
           description: Lead not found
         "409":
           description: Lead is not archived
+  /companies/{id}/activities:
+    get:
+      summary: List paginated website activities for an active company (RBAC-02, DB-01, API-01)
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: eventType
+          schema:
+            type: string
+            enum:
+              - homepage_visit
+              - product_page_visit
+              - pricing_page_visit
+              - brochure_download
+              - contact_form_submission
+              - repeated_visit
+      responses:
+        "200":
+          description: Paginated company activities retrieved
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  activities:
+                    - _id: "675500000000000000000001"
+                      eventId: "evt_0001"
+                      companyId: "6751a2b3c4d5e6f7a8b9d001"
+                      enquiryId: "675500000000000000000002"
+                      visitorId: "vis_0001"
+                      sessionId: "ses_0001"
+                      eventType: "contact_form_submission"
+                      page: "/contact"
+                      metadata:
+                        matchStatus: "matched"
+                        leadCreated: true
+                      pointsAwarded: 0
+                      processingStatus: "pending_scoring"
+                      occurredAt: "2026-12-08T10:00:00.000Z"
+                      processedAt: "2026-12-08T10:00:01.000Z"
+                      scoredAt: null
+                message: "Company activities retrieved"
+                meta:
+                  page: 1
+                  limit: 20
+                  total: 1
+                  totalPages: 1
+        "400":
+          description: Invalid company ObjectId or query parameters
+        "401":
+          description: Authentication required
+        "403":
+          description: Permission denied or outside company ownership scope
+        "404":
+          description: Active company not found
+  /tracking/events:
+    post:
+      summary: Ingest anonymous browsing or brochure download event idempotently (public, Origin-allowlisted, 16KB max, 60 req/min/IP)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - eventId
+                - visitorId
+                - sessionId
+                - eventType
+                - page
+                - occurredAt
+              properties:
+                eventId:
+                  type: string
+                visitorId:
+                  type: string
+                sessionId:
+                  type: string
+                eventType:
+                  type: string
+                  enum:
+                    - homepage_visit
+                    - product_page_visit
+                    - pricing_page_visit
+                    - brochure_download
+                    - repeated_visit
+                page:
+                  type: string
+                occurredAt:
+                  type: string
+                  format: date-time
+                metadata:
+                  type: object
+            example:
+              eventId: "evt_pricing_12345678"
+              visitorId: "vis_demo_12345678"
+              sessionId: "ses_demo_12345678"
+              eventType: "pricing_page_visit"
+              page: "/pricing"
+              occurredAt: "2026-12-08T10:00:00.000Z"
+              metadata:
+                route: "/pricing"
+      responses:
+        "201":
+          description: Activity recorded with pointsAwarded=0 and processingStatus=pending_scoring
+        "200":
+          description: Duplicate eventId acknowledged idempotently
+        "400":
+          description: Validation error (including spoofed companyId/pointsAwarded or PII metadata)
+        "403":
+          description: Cross-origin request denied (Origin/Referer not in allowlist)
+        "413":
+          description: Payload exceeds 16KB maximum size
+        "429":
+          description: Tracking rate limit exceeded
+  /tracking/enquiries:
+    post:
+      summary: Submit website contact enquiry (public, Origin-allowlisted, 16KB max, 60 req/min/IP)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - eventId
+                - visitorId
+                - sessionId
+                - occurredAt
+                - firstName
+                - lastName
+                - email
+                - companyName
+                - message
+              properties:
+                eventId:
+                  type: string
+                visitorId:
+                  type: string
+                sessionId:
+                  type: string
+                occurredAt:
+                  type: string
+                  format: date-time
+                firstName:
+                  type: string
+                lastName:
+                  type: string
+                email:
+                  type: string
+                  format: email
+                phone:
+                  type: string
+                designation:
+                  type: string
+                companyName:
+                  type: string
+                companyWebsite:
+                  type: string
+                message:
+                  type: string
+            example:
+              eventId: "evt_enq_12345678"
+              visitorId: "vis_eph_12345678"
+              sessionId: "ses_eph_12345678"
+              occurredAt: "2026-12-08T10:05:00.000Z"
+              firstName: "Riya"
+              lastName: "Kapoor"
+              email: "riya@zaveri.in"
+              companyName: "Zaveri Jewels"
+              companyWebsite: "https://zaveri.in"
+              message: "Requesting an ERP demo for 12 showrooms."
+      responses:
+        "201":
+          description: Enquiry persisted; matched CRM Contact creates Lead + AuditLog + Activity; unmatched/ambiguous preserved with companyId=null
+        "200":
+          description: Idempotent duplicate enquiry acknowledged
+        "400":
+          description: Validation error
+        "403":
+          description: Cross-origin request denied
+        "409":
+          description: Concurrent enquiry processing lease active
+        "413":
+          description: Payload exceeds 16KB maximum size
+        "429":
+          description: Tracking rate limit exceeded
