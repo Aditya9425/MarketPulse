@@ -1,25 +1,82 @@
+import { useEffect, useState } from "react";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { DemoLayout } from "./components/DemoLayout.jsx";
+import { About } from "./pages/About.jsx";
+import { Contact } from "./pages/Contact.jsx";
+import { Home } from "./pages/Home.jsx";
+import { Pricing } from "./pages/Pricing.jsx";
+import { Product } from "./pages/Product.jsx";
+import {
+  getConsentStatus,
+  grantConsent,
+  trackBrochureDownload,
+  trackPageVisit,
+  withdrawConsent
+} from "./tracking/tracker.js";
+
+export function DemoAppRoutes() {
+  const location = useLocation();
+  const [consentStatus, setConsentStatus] = useState(() => getConsentStatus());
+
+  useEffect(() => {
+    if (consentStatus === "granted") {
+      trackPageVisit(location.pathname);
+    }
+  }, [location.pathname, consentStatus]);
+
+  const handleAcceptConsent = () => {
+    grantConsent();
+    setConsentStatus("granted");
+  };
+
+  const handleDeclineConsent = () => {
+    withdrawConsent();
+    setConsentStatus("denied");
+  };
+
+  const handleWithdrawConsent = () => {
+    withdrawConsent();
+    setConsentStatus("denied");
+  };
+
+  const handleBrochureDownload = (sourcePage) => {
+    trackBrochureDownload(sourcePage);
+  };
+
+  return (
+    <Routes>
+      <Route
+        element={
+          <DemoLayout
+            consentStatus={consentStatus}
+            onAcceptConsent={handleAcceptConsent}
+            onDeclineConsent={handleDeclineConsent}
+            onWithdrawConsent={handleWithdrawConsent}
+          />
+        }
+      >
+        <Route path="/" element={<Home onDownloadBrochure={() => handleBrochureDownload("/")} />} />
+        <Route
+          path="/product"
+          element={<Product onDownloadBrochure={() => handleBrochureDownload("/product")} />}
+        />
+        <Route
+          path="/pricing"
+          element={<Pricing onDownloadBrochure={() => handleBrochureDownload("/pricing")} />}
+        />
+        <Route path="/about" element={<About />} />
+        <Route path="/contact" element={<Contact consentStatus={consentStatus} />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}
+
 export function App() {
   return (
-    <div className="dw-shell">
-      <header className="dw-header">
-        <strong>Aurelia ERP</strong>
-        <span style={{ color: "#64748b", fontSize: "0.875rem" }}>Jewellery ERP Suite</span>
-      </header>
-
-      <main className="dw-main">
-        <section className="dw-card" aria-labelledby="demo-heading">
-          <h1 id="demo-heading" style={{ marginTop: 0 }}>
-            Jewellery ERP Demonstration Website
-          </h1>
-          <p style={{ marginBottom: 0, color: "#475569" }}>
-            Foundation shell for the designated V1 jewellery ERP website. Product, pricing, about,
-            contact, and tracking modules will be implemented in Phase 5.
-          </p>
-        </section>
-      </main>
-
-      <footer className="dw-footer">Aurelia ERP — Demonstration Website Foundation</footer>
-    </div>
+    <BrowserRouter>
+      <DemoAppRoutes />
+    </BrowserRouter>
   );
 }
 

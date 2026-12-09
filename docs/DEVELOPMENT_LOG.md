@@ -202,3 +202,87 @@
   - Reviewed all Phase 4 backend (`P4-02`–`P4-04`) and frontend (`P4-05`) diffs, verifying Mongoose schemas/indexes, Zod `.strict()` mass-assignment protection, `RBAC-02` ownership boundaries, CSRF/Origin checks, `LEAD-01` transitions, `DB-01` archival isolation, and Company–Contact/Lead referential integrity.
   - Synchronized `README.md`, `docs/DEVELOPMENT_LOG.md`, and `docs/MARKETPULSE_CONTEXT.md` with completed Phase 4 state.
   - Ran full verification suite: `npm run test:server` (91 passed, 4 skipped), `npm run test:client` (35 passed), `npm run test:e2e` (8 passed), `npm run build:client` (passed), `npm run lint` (passed), `npm run format:check` (passed).
+
+## Phase 5: Website Activity Tracking
+
+### [2026-12-08] Tasks P5-01, P5-02, P5-03: Architecture Audit, Activity/Enquiry Foundation & Tracking Backend APIs
+
+- **Status:** Completed
+- **Approved Decisions:** Phase 0 Scoring Addendum (Phase 5 persists `pointsAwarded: 0` & `processingStatus: "pending_scoring"`; Phase 6 handles scoring), strict existing-CRM-Contact matching (corporate domain/name alone insufficient; unmatched/ambiguous enquiries preserved with `companyId: null`), Atlas transaction + fenced `processingLockId` lease recovery (`Lead.sourceEventId` & `AuditLog.deduplicationKey` partial unique indexes), `Activity` immutability guards (`_allowScoringUpdate`), and `GET /api/v1/companies/:id/activities` (`RBAC-02`, `DB-01`, `API-01`).
+- **Summary:**
+  - **P5-01:** Completed repository, schema, and Phase 0–4 context audit.
+  - **P5-02:** Created `server/src/constants/activity.js`, `server/src/modules/activities/{activity.model.js, activity.validation.js}`, `server/src/modules/tracking/{enquiry.model.js, tracking.validation.js}`, extended `Lead` (`sourceEventId`) and `AuditLog` (`deduplicationKey`) with partial unique indexes, added backward-compatible `session`/`deduplicationKey`/`throwOnError` support in `audit.service.js` and `createLead`, and added 5 unit tests in `server/tests/unit/p5-02-activity-foundation.test.js`.
+  - **P5-03:** Added `trackingRateLimiter` (`rateLimiter.js`), implemented `tracking.service.js`, `tracking.controller.js`, `tracking.routes.js` (`16KB` payload limit, `validateOrigin`, `POST /events`, `POST /enquiries`), implemented `activity.service.js`, `activity.controller.js`, wired `GET /api/v1/companies/:id/activities` and `/api/v1/tracking`, added 8 integration/recovery tests in `server/tests/integration/p5-03-tracking-api.test.js`, and updated `docs/DATABASE_DESIGN.md` and `docs/API_DOCUMENTATION.md`.
+- **Verification:** `npm run test:server` (104 passed, 4 skipped), `npm run test:client` (35 passed), `npm run lint` (passed), `npm run format:check` (passed).
+
+### [2026-12-08] Task P5-04: Demo Website Pages, TRACK-01 Consent & Isolated Tracking SDK
+
+- **Status:** Completed
+- **Summary:**
+  - Configured `react-router-dom@^7.18.7`, `envDir: ".."`, Vitest `jsdom` setup (`demo-website/tests/setup.js`), and static brochure PDF (`demo-website/public/brochures/aurelia-erp-brochure.pdf`).
+  - Built isolated tracking SDK (`demo-website/src/services/trackingApi.js`, `demo-website/src/tracking/{visitor,session,eventQueue,tracker}.js`) with zero UI imports, `TRACK-01` opt-in/withdrawal (aborting in-flight requests via `AbortController`, shutting down queue loops, and purging identifiers), shared-tab `localStorage` 30-minute session expiry, `repeated_visit` 24-hour candidate gating (`aurelia_last_repeat_visit_at` updated only after `2xx`), `Retry-After` integer/HTTP-date handling (>=1s, deferring long delays), and independent Contact enquiry submission.
+  - Implemented `ConsentBanner.jsx`, `DemoLayout.jsx`, and all 5 pages (`Home.jsx`, `Product.jsx`, `Pricing.jsx`, `About.jsx`, `Contact.jsx`).
+  - Added 8 Vitest SDK/UI tests (`demo-website/tests/tracking.test.js`, `demo-website/tests/demoWebsite.test.jsx`) and expanded `e2e/demo-website.spec.js`.
+- **Verification:** `npm test --workspace=demo-website` (8 passed), `npm run build:demo` (passed), `npm run test:e2e` (8 passed), `npm run test:server` (104 passed, 4 skipped), `npm run test:client` (35 passed), `npm run lint` (passed), `npm run format:check` (passed).
+
+### [2026-12-08] Task P5-04.6: Demo Website Dark/Light Theme Toggle
+
+- **Status:** Completed
+- **Summary:**
+  - Added `:root` and `[data-theme="dark"]` CSS design tokens, `:focus-visible` outlines, and `.dw-theme-toggle` styling in `demo-website/src/styles/globals.css`, plus a pre-paint initialization script in `demo-website/index.html`.
+  - Implemented `demo-website/src/hooks/useDemoTheme.js` (priority: explicit `localStorage["aurelia-theme"]` over `prefers-color-scheme`, graceful `localStorage` error fallback, resumes OS detection when cleared) and `demo-website/src/components/ThemeToggle.jsx` in `DemoLayout.jsx` with zero tracking SDK coupling.
+  - Added 4 Vitest theme tests (`demo-website/tests/theme.test.jsx`) and E2E theme persistence test in `e2e/demo-website.spec.js`.
+- **Verification:** `npm test --workspace=demo-website` (12 passed), `npm run build:demo` (passed), `npx playwright test e2e/demo-website.spec.js` (2 passed), `npm run lint` (passed), `npm run format:check` (passed).
+
+### [2026-12-08] Task P5-05: Company Website Activity Timeline Integration
+
+- **Status:** Completed
+- **Summary:**
+  - Added `listCompanyActivities` to `client/src/modules/companies/companies.service.js`.
+  - Created `client/src/modules/companies/CompanyActivityTimeline.jsx` displaying all 6 event types, visited page, formatted timestamps, `Pending Scoring` status, `eventType` filter, `LoadingState`/`ErrorState` with retry, empty states, server-side pagination, and `DB-01` archived-company guard.
+  - Integrated `<CompanyActivityTimeline />` into `client/src/modules/companies/CompanyDetailsPage.jsx`.
+  - Added 4 RTL tests in `client/tests/CompanyActivityTimeline.test.jsx` (including `AbortController` + request-sequence stale-response prevention and `companyId` pagination reset).
+- **Verification:** `npm run test:client` (39 passed), `npm run build:client` (passed), `npm run test:server` (104 passed, 4 skipped), `npm run lint` (passed), `npm run format:check` (passed).
+
+### [2026-12-08] Task P5-06: Final Phase 5 Verification, OpenAPI & Documentation Synchronization
+
+- **Status:** Completed
+- **Summary:**
+  - Fixed strict-mode selector in `e2e/contacts-leads.spec.js` (`{ exact: true }`).
+  - Updated `docs/openapi.yaml` (`Phase 1 – Phase 5`) with `POST /tracking/events`, `POST /tracking/enquiries`, and `GET /companies/{id}/activities` schemas, status codes, and examples.
+  - Synchronized `README.md`, `docs/MARKETPULSE_CONTEXT.md`, `docs/INTERVIEW_PREPARATION.md`, and `docs/DEVELOPMENT_LOG.md`, documenting the Phase 6 scoring deferral as an approved Phase 0 Scoring Addendum and recording `TEST_MONGODB_URI` / live replica-set verification as an outstanding limitation.
+- **Verification:** `npm run test:server` (104 passed, 4 skipped), `npm run test:client` (39 passed), `npm test --workspace=demo-website` (12 passed), `npm run build:client` (passed), `npm run build:demo` (passed), `npm run test:e2e` (9 passed), `npm run lint` (passed), `npm run format:check` (passed).
+
+---
+
+### [2026-12-08] Phase 5 Closure
+
+- **Status:** `CLOSED / COMPLETED`
+- **Scope Completed:** `P5-01` through `P5-06` (Website Activity Tracking Foundation, Ingestion APIs & Enquiry-to-Lead Conversion, Aurelia ERP Demo Website & Tracking SDK, Demo Website Dark Theme Toggle, Company Website Activity Timeline Integration, Final Verification & Documentation/OpenAPI Synchronization).
+- **Final Verified Test, Build, Lint, and Formatting Results:**
+  - Server (`npm run test:server`): **104 passed, 4 skipped** (108 total across 13 files; 11 files passed, 2 real-DB integration files skipped).
+  - Client (`npm run test:client`): **39 passed** across 7 files.
+  - Demo Website (`npm test --workspace=demo-website`): **12 passed** across 3 files.
+  - Playwright E2E (`npm run test:e2e`): **9 passed** across `dashboard.spec.js`, `companies.spec.js`, `contacts-leads.spec.js`, and `demo-website.spec.js`.
+  - Production Builds: `npm run build:client` passed; `npm run build:demo` passed.
+  - Code Quality: `npm run lint` passed; `npm run format:check` passed.
+- **Skipped Real-DB Tests & Live MongoDB Replica-Set Verification Limitations:**
+  - The 4 skipped server tests are `p2-db-integration.test.js` (3 skipped) and `p3-db-integration.test.js` (1 skipped), skipped because `TEST_MONGODB_URI` is unset.
+  - Live multi-document MongoDB replica-set transactions, actual `E11000` partial unique index enforcement (`Lead.sourceEventId`, `AuditLog.deduplicationKey`), and live lease contention remain unverified against a live replica-set `mongod` (verified via unit tests and mocked Supertest integration tests only).
+- **Phase Boundaries & Deferred Items:**
+  - **Phase 6 Scoring Deferral (Approved Phase 0 Scoring Addendum):** Phase 5 persists `Activity` records with `pointsAwarded: 0`, `processingStatus: "pending_scoring"`, and `scoredAt: null`. `Company.intentScore` and `Company.intentClassification` remain unchanged until Phase 6.
+  - **Unmatched / Ambiguous Enquiry Manual Review:** Manual review UI and workflow for unmatched or ambiguous enquiries remain deferred.
+- **Closure Confirmation:** Phase 5 is formally closed (`READY TO CLOSE — Phase 5 implementation is complete, with documented verification limitations`), and Phase 6 (Buying-Intent Scoring Engine) can begin.
+
+---
+
+### [2026-12-10] Phase 5 Post-Closure Polish: Aurelia ERP UI/UX Redesign, Final Brochure & Contact UX Fix
+
+- **Status:** Completed
+- **Summary:**
+  - **Aurelia UI/UX Redesign:** Redesigned all 5 demo website pages (`Home`, `Product`, `Pricing`, `About`, `Contact`), `DemoLayout` (sticky translucent glass header, mobile navigation drawer, structured footer), `ConsentBanner`, and `ThemeToggle` per `docs/DESIGN.md` using warm ivory (`#faf9f6`) / deep charcoal (`#0a0a0b`) surfaces, restrained champagne gold (`#9a7b46` / `#c6a66a`) accents, and selective glassmorphism.
+  - **`shadcn/ui` & Tailwind Integration (`demo-website/`):** Added `tailwindcss`, `@tailwindcss/vite`, `lucide-react`, `clsx`, `tailwind-merge`, `class-variance-authority`, and `@radix-ui/react-slot` with reusable primitives in `demo-website/src/components/ui/{button,card,badge,input,textarea,label}.jsx`, `cn()` helper in `demo-website/src/lib/utils.js`, and `resolve.dedupe: ["react", "react-dom"]` in `demo-website/vite.config.js`.
+  - **Contact Form Success UX Fix:** Removed the internal `evt_*` reference ID from the visitor-facing success message in `demo-website/src/pages/Contact.jsx`, replacing it with `"Enquiry submitted successfully!"` and `"Thank you for your interest in Aurelia ERP. Our team will get in touch with you shortly."` while preserving `pendingEventIdRef` internally for API idempotency and manual retries.
+  - **Finalized Brochure Integration:** Replaced `demo-website/public/brochures/aurelia-erp-brochure.pdf` with the finalized 3-page (`113 KB`) Aurelia ERP brochure PDF and verified all 3 download entry points (`Home`, `Product`, `Pricing`) and `brochure_download` tracking.
+- **Verification:** `npm test --workspace=demo-website` (13 passed), `npm run build:demo` (passed), `npm run test:client` (39 passed), `npm run build:client` (passed), `npm run test:e2e` (9 passed), `npm run lint` (passed), `npm run format:check` (passed).
+- **Remaining Limitations:** Live MongoDB replica-set transaction rollback, `E11000` partial unique index enforcement (`Lead.sourceEventId`, `AuditLog.deduplicationKey`), and live lease contention remain unverified against a live replica-set `mongod` (`TEST_MONGODB_URI` unset locally).

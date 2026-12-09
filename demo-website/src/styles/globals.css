@@ -1,63 +1,123 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+  --bg: #faf9f6;
+  --surface: #ffffff;
+  --surface-2: #f3f1ec;
+  --surface-subtle: #ebe8e1;
+  --border: #e4e0d8;
+  --border-strong: #d0cabd;
+  --text: #141413;
+  --muted: #66635b;
+  --primary: #18181b;
+  --primary-text: #faf9f6;
+  --gold: #9a7b46;
+  --gold-soft: rgba(154, 123, 70, 0.1);
+  --gold-border: rgba(154, 123, 70, 0.35);
+  --glass-bg: rgba(250, 249, 246, 0.78);
+  --glass-surface: rgba(255, 255, 255, 0.72);
+  --glass-border: rgba(20, 20, 19, 0.09);
+  --shadow-subtle: 0 1px 2px rgba(20, 20, 19, 0.04), 0 8px 24px rgba(20, 20, 19, 0.04);
+  --shadow-float: 0 12px 32px rgba(20, 20, 19, 0.08);
+  --danger-bg: #fef2f2;
+  --danger-text: #991b1b;
+  --danger-border: #fecaca;
+  --success-bg: #f0fdf4;
+  --success-text: #166534;
+  --success-border: #bbf7d0;
+  --ring: #9a7b46;
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
-  min-height: 100%;
-  font-family:
-    Inter,
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    Roboto,
-    Oxygen,
-    Ubuntu,
-    Cantarell,
-    sans-serif;
-  background-color: #ffffff;
-  color: #0f172a;
-  line-height: 1.5;
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0a0a0b;
+  --surface: #121214;
+  --surface-2: #1a1a1e;
+  --surface-subtle: #242429;
+  --border: #27272c;
+  --border-strong: #3a3a42;
+  --text: #f6f5f0;
+  --muted: #a1a1aa;
+  --primary: #f6f5f0;
+  --primary-text: #0a0a0b;
+  --gold: #c6a66a;
+  --gold-soft: rgba(198, 166, 106, 0.12);
+  --gold-border: rgba(198, 166, 106, 0.32);
+  --glass-bg: rgba(10, 10, 11, 0.78);
+  --glass-surface: rgba(18, 18, 20, 0.72);
+  --glass-border: rgba(246, 245, 240, 0.1);
+  --shadow-subtle: 0 1px 2px rgba(0, 0, 0, 0.25), 0 10px 28px rgba(0, 0, 0, 0.28);
+  --shadow-float: 0 16px 40px rgba(0, 0, 0, 0.45);
+  --danger-bg: #2a1215;
+  --danger-text: #fca5a5;
+  --danger-border: #7f1d1d;
+  --success-bg: #0f2418;
+  --success-text: #86efac;
+  --success-border: #14532d;
+  --ring: #c6a66a;
 }
 
-.dw-shell {
-  min-height: 100vh;
-  display: flex;
-  flex-direction: column;
+@layer base {
+  * {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    font-family:
+      "Inter",
+      -apple-system,
+      BlinkMacSystemFont,
+      "Segoe UI",
+      Roboto,
+      sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
-.dw-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 1rem 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
-  background-color: #f8fafc;
+.dw-glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: var(--glass-border);
 }
 
-.dw-main {
-  flex: 1;
-  width: 100%;
-  max-width: 1120px;
-  margin: 0 auto;
-  padding: 2rem 1.5rem;
+.dw-glass-panel {
+  background: var(--glass-surface);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-subtle);
 }
 
-.dw-card {
-  border: 1px solid #e2e8f0;
-  border-radius: 0.75rem;
-  padding: 1.5rem;
-  background-color: #f8fafc;
-}
-
-.dw-footer {
-  padding: 1rem 1.5rem;
-  border-top: 1px solid #e2e8f0;
-  font-size: 0.875rem;
-  color: #64748b;
-  text-align: center;
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

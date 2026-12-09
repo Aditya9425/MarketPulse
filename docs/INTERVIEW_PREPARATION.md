@@ -1408,3 +1408,104 @@ Sales teams need unified account context on `CompanyDetailsPage` alongside dedic
 ### 15. Lessons Learned
 
 - Reusing `ConfirmDialog`, `LoadingState`, `ErrorState`, and `useDebounce` across `Companies`, `Contacts`, and `Leads` keeps UI behavior and accessibility consistent with minimal code duplication.
+
+---
+
+## Phase 5 (`P5-01`–`P5-06`): Website Activity Tracking, Demo Website & Company Timeline
+
+**Completion Date:** 2026-12-08
+
+### 1. Task Name and Completion Date
+
+- **Tasks:** `P5-01` (Audit) through `P5-06` (Final Verification & Docs Sync) — Website Activity Tracking, Demo Website, Dark/Light Theme Toggle, and Company Activity Timeline.
+- **Date:** 2026-12-08
+
+### 2. Problem Being Solved
+
+MarketPulse needed to capture real visitor engagement from its designated jewellery ERP demonstration website (`demo-website/`), enforce `TRACK-01` consent and privacy controls, persist events idempotently without duplicate scoring, safely match website enquiries to existing CRM companies without false associations, and display those activities in `CompanyDetailsPage`.
+
+### 3. Why the Implementation Was Needed
+
+- Without `eventId` uniqueness and fenced lease recovery, network retries or concurrent requests could create duplicate `Activity`, `Lead`, or `AuditLog` records.
+- Without `TRACK-01` consent gating and `AbortController` shutdown, withdrawn visitors could still have queued or in-flight browsing events transmitted.
+- Separating Phase 5 ingestion (`pending_scoring`, `pointsAwarded: 0`) from Phase 6 scoring preserves Phase 0 invariants without blocking incremental delivery.
+
+### 4. Technical Concepts Involved
+
+- **Idempotency & Database-Enforced Uniqueness:** Unique index on `Activity.eventId` and `Enquiry.eventId`, plus partial unique indexes (`partialFilterExpression: { $type: "string" }`) on `Lead.sourceEventId` and `AuditLog.deduplicationKey`.
+- **Fenced Processing Leases:** `Enquiry.findOneAndUpdate` fences on `{ eventId, processingLockId, processingState: "processing", processingLeaseExpiresAt: { $gt: now } }` to prevent stale workers from advancing state after lease expiration.
+- **MongoDB Transaction Error Handling:** Never catch `11000` inside an active transaction and keep using that session; abort, resolve outside the aborted transaction, and use a fresh transaction/recovery step if needed.
+- **Immutable Event Log:** Mongoose `immutable: true` fields + `delete*`/`replaceOne`/`update*` pre-hooks restricting mutations to `{ _allowScoringUpdate: true }` and scoring fields only.
+- **Frontend Resilience:** `AbortController` + `requestSeqRef` stale-response prevention in `CompanyActivityTimeline.jsx`, `Retry-After` (seconds & HTTP-date) in `eventQueue.js`, and flash-free `prefers-color-scheme` + `localStorage` theme persistence in `demo-website`.
+
+### 5. Technologies and Libraries Used
+
+- Node.js, Express 5, Mongoose 8, Zod 4, React 19, React Router 7 (`demo-website` & `client`), Axios, Vitest, Supertest, React Testing Library, Playwright.
+
+### 6. Architecture and Data Flow
+
+`demo-website` (`Home`/`Product`/`Pricing`/`About`/`Contact` + `ConsentBanner`) → `tracker.js` (`visitor.js`, `session.js`, `eventQueue.js` with `AbortController`) → `POST /api/v1/tracking/{events,enquiries}` (`validateOrigin`, `trackingRateLimiter`, `16KB` limit, Zod `.strict()`) → `tracking.service.js` (Atlas transaction / fenced lease recovery + strict CRM Contact matching) → MongoDB (`Activities`, `Enquiries`, `Leads`, `AuditLogs`) → `GET /api/v1/companies/:id/activities` (`RBAC-02`, `DB-01`, `API-01`) → `CompanyActivityTimeline.jsx`.
+
+### 7. Implementation Explanation
+
+- **Phase 0 Scoring Addendum:** Phase 5 persists `pointsAwarded: 0` and `processingStatus: "pending_scoring"`, leaving `Company.intentScore` unchanged until Phase 6.
+- **Strict CRM Contact Matching:** Only matches when an active `Contact` (`archivedAt: null`) exists with exact lowercase email, resolves to exactly 1 active `Company`, and has no conflicting `companyWebsite` or corporate domain. Corporate domain alone or company name alone are preserved as `unmatched` (`companyId: null`).
+- **Session & Consent (`TRACK-01`):** Shared-tab `localStorage` session with 30m sliding expiry; `aurelia_last_repeat_visit_at` is updated only after backend `2xx` acceptance; Contact enquiry submission works independently using ephemeral IDs when browsing consent is not granted.
+
+### 8. Important Code and Design Decisions
+
+- **Partial Unique Indexes on `Lead.sourceEventId` & `AuditLog.deduplicationKey`:** Allows unlimited manual Phase 4 Leads and Phase 2–4 AuditLogs without those fields while enforcing database-level uniqueness for website enquiry side effects.
+- **Reusing Phase 4 `createLead()`:** Website enquiry lead creation calls `createLead({ ..., sourceEventId, session })` so all Phase 4 validation, assignment (`company.assignedTo` or active `admin` fallback), and `AuditLog` rules remain unified.
+
+### 9. Alternative Approaches and Trade-offs
+
+- **Dedicated `Enquiries` collection vs. stuffing PII into `Activities.metadata`:** A dedicated `Enquiries` collection keeps anonymous browsing `Activities` free of PII, preserves unmatched/ambiguous enquiries safely without relaxing `Lead.companyId` (`required: true`), and holds lease-recovery state.
+- **Shared-tab `localStorage` session vs. `sessionStorage`:** `sessionStorage` is isolated per tab, which would falsely treat opening a second tab as a new session and emit spurious `repeated_visit` events.
+
+### 10. Testing and Debugging Process
+
+- Caught and fixed Mongoose's auto-injected `$setOnInsert: { createdAt }` in `Activity` update pre-hooks (`validateScoringUpdate`).
+- Caught and fixed `req.validated.body` / `req.validated.query` (`validate.js` contract) and `new ApiResponse(...)` constructor usage in tracking/activity controllers.
+- Fixed `envDir: ".."` in `demo-website/vite.config.js` and `http://localhost:5174` in `e2e/demo-website.spec.js` for IPv4/IPv6 dual-stack Vite compatibility.
+- Verified `npm run test:server` (104 passed, 4 skipped), `npm run test:client` (39 passed), `npm test --workspace=demo-website` (12 passed), `npm run build:client`, `npm run build:demo`, `npm run test:e2e` (9 passed), `npm run lint`, and `npm run format:check`.
+
+### 11. Possible Technical Interview Questions
+
+1. Why are unique database indexes alone insufficient to prevent stale-worker bugs in distributed/concurrent event processing?
+2. Why must you never catch a MongoDB `E11000` duplicate-key error inside an active transaction and keep using that same session?
+3. How does `partialFilterExpression` on `Lead.sourceEventId` solve idempotency without breaking manual CRM Lead creation?
+4. How do you handle `TRACK-01` consent withdrawal when a `fetch` request is already in flight?
+5. Why is `sessionStorage` unsuitable for multi-tab website session tracking?
+
+### 12. Detailed Answers
+
+1. Unique indexes prevent a _second_ duplicate document from being inserted, but they do not stop a stale worker (whose lease expired) from winning the race to perform the _first_ side effect or overwriting newer state. Fencing every state transition on `{ eventId, processingLockId, processingState: "processing", processingLeaseExpiresAt: { $gt: now } }` ensures stale workers cannot advance state.
+2. In MongoDB, a write error inside a transaction can abort the server-side transaction immediately; continuing on the same session risks `NoSuchTransaction` or partial state. You must abort/end the session, resolve the existing record outside, and start a fresh transaction if further work is needed.
+3. Manual Leads have no `sourceEventId`. A standard unique index would reject multiple `null`/`undefined` values (`E11000`), whereas `partialFilterExpression: { sourceEventId: { $type: "string" } }` indexes only string `sourceEventId` values.
+4. `withdrawConsent()` increments a `flushGeneration` counter, cancels any pending retry `setTimeout`, calls `activeAbortController.abort()` on the in-flight `fetch`, clears `localStorage` queue/identifiers, and re-checks consent before every send/retry.
+5. `sessionStorage` is scoped per browser tab; opening a link in a new tab creates a brand-new `sessionStorage`, falsely fragmenting one browsing session into multiple sessions.
+
+### 13. Follow-up Questions
+
+- How will Phase 6 transition `Activities` from `pending_scoring` to `scored` without double-counting? (By filtering `processingStatus: "pending_scoring"` and updating via `{ _allowScoringUpdate: true }` atomically with `Company.intentScore`.)
+
+### 14. Edge Cases and Common Mistakes
+
+- **Mistake:** Updating `aurelia_last_repeat_visit_at` when queuing `repeated_visit` instead of after `2xx` acceptance—a failed network send would suppress future legitimate `repeated_visit` candidates for 24 hours.
+- **Mistake:** Trusting `Company.website` domain matching alone for automatic CRM Lead creation without an existing CRM Contact—anyone could spoof an unverified email or company name on a public form.
+
+### 15. Lessons Learned
+
+- Designing concurrency leases, transaction boundaries, and consent-withdrawal abort paths upfront—and writing explicit unit/integration tests for each failure mode—prevents subtle data-corruption bugs.
+
+---
+
+## Task P5-07 (Post-Closure Polish): Aurelia ERP UI/UX Redesign, Final Brochure & Contact UX Fix (2026-12-10)
+
+### 1. Problem & Solution Summary
+
+- Upgraded `demo-website/` from placeholder styling to a cohesive luxury-enterprise monochrome UI per `docs/DESIGN.md` using Tailwind CSS v4, `shadcn/ui` primitives (`Button`, `Card`, `Badge`, `Input`, `Textarea`, `Label`), warm ivory / deep charcoal theme tokens, restrained champagne gold accents, and selective glassmorphism.
+- Added `resolve.dedupe: ["react", "react-dom"]` in `demo-website/vite.config.js` to prevent duplicate React hook instances in Vite's dev dependency pre-bundling when using `@radix-ui/react-slot`.
+- Replaced the `698B` placeholder PDF with the finalized 3-page (`113 KB`) Aurelia ERP brochure while preserving `brochure_download` tracking across `Home`, `Product`, and `Pricing`.
+- Removed the internal `evt_*` reference from the Contact form success alert while preserving `pendingEventIdRef` internally for retry idempotency.
+- Verified with `npm test --workspace=demo-website` (13 passed), `npm run test:e2e` (9 passed), `npm run build:demo`, `npm run lint`, and `npm run format:check`.
