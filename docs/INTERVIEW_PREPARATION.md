@@ -1533,3 +1533,43 @@ MarketPulse needed to capture real visitor engagement from its designated jewell
 - **Why Plain-Object Mocks Missed It:** Earlier mocked integration tests returned plain JS objects from `Company.create`, whereas live Mongoose returns a `Document` whose `location` field is a `locationSchema` subdocument with own enumerable properties (`$__parent`, `$__`, `_doc`), where `$__parent` points back to the root `Company` document.
 - **Why Path-Scoped `WeakSet` Instead of a Global Visited Set:** A global visited `Set` would misclassify shared, non-circular sibling objects (e.g., identical billing/shipping objects) as `"[Circular]"`. Adding an object to `ancestors` (`WeakSet`) on recursion entry and removing it in `finally` detects true cycles along the active call stack without corrupting shared references.
 - **Two-Layer Fix & Verification:** Normalized Mongoose Documents/Subdocuments with `toObject({ depopulate: true, getters: false, virtuals: false })` inside `recordAuditLog`'s `try/catch` boundary (`audit.service.js`) and extracted plain `{ city, state, country }` fields in `companySnapshot()` (`company.service.js`). Verified with real-Mongoose-document unit tests (`audit-sanitization.test.js`), Supertest integration tests (`company-audit-regression.test.js`), `npm run test:server` (132 passed, 5 skipped), and live Playwright + MongoDB Atlas `201`/`200` `AuditLog` verification.
+
+### 4. End-to-End Architecture, Trade-Offs & Technical Interview Q&A (Phase 6 Closure)
+
+#### A. End-to-End Flow & Design Summary
+
+- **Scoring Formula & Thresholds (`server/src/constants/activity.js`, `server/src/constants/company.js`):**
+  - `intentScore = Math.min(100, sum(eligible pointsAwarded))` across verified company-linked `scored` activities.
+  - Weights: `homepage_visit` (`+5`), `product_page_visit` (`+10`), `pricing_page_visit` (`+20`), `brochure_download` (`+15`), `contact_form_submission` (`+30`), `repeated_visit` (`+10`).
+  - Classification (`classifyIntentScore`): `0–39` `Low`, `40–69` `Medium`, `70–100` `High`.
+- **Backend Scoring Flow & Post-Commit Isolation (`tracking.service.js` → `scoring.service.js`):**
+  - `recordBrowsingEvent` and `submitEnquiry` persist `Activity` (`pointsAwarded: 0`, `processingStatus: "pending_scoring"`) first, commit `Enquiry`/`Lead`/`AuditLog` if applicable, and then invoke `scoreActivitySafely(activityId)`.
+  - Scoring failures never roll back committed CRM `Enquiry` or `Lead` records; failed activities stay `scoring_failed` or `pending_scoring` for recovery.
+- **Option A & No Retroactive Attribution:**
+  - Only activities with a verified active `companyId` award points; anonymous browsing events (`companyId: null`) and archived-company activities are marked `scored` with `0` points.
+  - Anonymous browsing events are never retroactively attributed to a company after a later enquiry.
+- **CRM Matching & Lead Creation (`matchCompanyFromEnquiry`):**
+  - Matches strictly on an existing active CRM `Contact` (`archivedAt: null`) linked to a single active `Company` (`archivedAt: null`).
+  - If `company.website` is present, both any submitted `companyWebsite` hostname and the non-free corporate `emailDomain` must match `companyWebsiteHost`; otherwise the enquiry is classified `ambiguous` (`conflicting_evidence`) with `companyId: null` and `0` points.
+- **Recalculation vs. Recovery & Admin RBAC (`company.routes.js`):**
+  - **Recalculation (`POST /api/v1/companies/:id/recalculate-intent`):** Re-evaluates all `scored`/`pending_scoring` activities for a company in chronological order (`occurredAt`, `createdAt`, `eventId`) and reconciles `Company.intentScore` + `intentClassification`.
+  - **Recovery (`POST /api/v1/companies/:id/recover-scoring`):** Processes a bounded batch (`limit` `1..50`, default `25`) of `pending_scoring`/`scoring_failed` activities via `scoreActivityById` without re-scoring already `scored` activities.
+  - Both endpoints enforce `authenticate`, `authorize(ROLES.ADMIN)`, and `csrfProtection`; non-admins receive `403 PERMISSION_DENIED`.
+- **Implemented vs. Deferred Scope:**
+  - High-intent transitions (`>= 70`) emit a deduplicated `COMPANY_HIGH_INTENT_REACHED` `AuditLog` in Phase 6 (verified in automated tests `p6-02-tracking-scoring.test.js` and `p6-03-scoring-admin-api.test.js`; not triggered in the `0 → 30` live test run). Persistent `Notification` records and real-time Socket.IO delivery remain **deferred to Phase 9**.
+- **Verification Scope Distinction:**
+  - Automated unit/integration tests cover all six scoring weights (`+5`, `+10`, `+20`, `+15`, `+30`, `+10`), `repeated_visit` `+10` eligibility, `COMPANY_HIGH_INTENT_REACHED`, and mocked atomic concurrency/failure recovery.
+  - Live E2E testing directly verified matched CRM enquiry (`201`), `Lead` creation, `+30` company-linked `contact_form_submission` scoring (`0 → 30`), recalculation (`1` activity → `30`), consent withdrawal, non-admin `403`, and persisted `AuditLog`s; `repeated_visit` was emitted in a distinct session with `0` points (`companyId: null` under Option A), `recover-scoring` returned `200` with `eligibleFound: 0` (endpoint execution only), and the 5 `TEST_MONGODB_URI` replica-set integration tests remain **UNVERIFIED**.
+
+#### B. Technical Interview Questions & Answers
+
+1. **Q: Why does MarketPulse run `scoreActivitySafely` after `submitEnquiry` commits instead of inside the enquiry transaction?**
+   - **A:** Keeping scoring post-commit isolates CRM lead capture from transient scoring failures. If scoring fails, the `Enquiry`, `Lead`, and `Activity` (`pending_scoring` or `scoring_failed`) remain safely persisted and can be healed by `recoverCompanyFailedActivities` or `reconcileCompanyScoreIfStale`, rather than losing a customer enquiry.
+2. **Q: How do you prevent double-scoring under concurrent requests without locking the entire `Company` collection?**
+   - **A:** `scoreActivityById` performs an atomic `Activity.findOneAndUpdate` conditioned on `processingStatus: { $in: ["pending_scoring", "scoring_failed"] }`. Only one worker can claim and transition the activity to `scored`; any concurrent caller sees `alreadyScored: true` and skips awarding points (optionally reconciling `Company.intentScore` if the first worker was interrupted).
+3. **Q: Why does `repeated_visit` require both a 24-hour rolling window and a distinct `sessionId`?**
+   - **A:** Under `SCORE-01`, refreshing pages within the same 30-minute session should not inflate intent. Requiring a prior qualifying event in a different `sessionId` within 24 hours—and capping `repeated_visit` at once per visitor per rolling 24 hours—prevents session spam while rewarding genuine return interest.
+4. **Q: When would you use `recover-scoring` versus `recalculate-intent`?**
+   - **A:** `recover-scoring` is for operational catch-up on `pending_scoring` or `scoring_failed` activities in bounded batches (`1..50`), reusing `scoreActivityById` without touching already-`scored` records. `recalculate-intent` is for full chronological reconciliation of a company's score from its activity history if drift or out-of-order ingestion occurred.
+5. **Q: Why did Phase 6 defer `Notifications` and Socket.IO to Phase 9 instead of adding them immediately?**
+   - **A:** In the approved roadmap, `Notification` schemas, user preference/read state, and authenticated Socket.IO `user:<userId>` rooms belong to Phase 9. Phase 6 records the deduplicated `COMPANY_HIGH_INTENT_REACHED` `AuditLog` event as the durable transition signal without introducing unapproved Phase 9 infrastructure early.
