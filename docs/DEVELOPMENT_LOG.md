@@ -355,3 +355,12 @@
   - Added `canManageCampaigns`, `canArchiveCampaign`, and `canManageCampaignAudience` to `server/src/services/authorization/ownership.service.js`.
   - Updated `recordAuditLog()` in `server/src/modules/audit/audit.service.js` so non-transactional `E11000` duplicate `deduplicationKey` errors are handled idempotently even when `throwOnError: true`, while all other persistence failures are surfaced.
   - Added unit tests in `server/tests/unit/p7-01-campaign-foundation.test.js` and updated `docs/DATABASE_DESIGN.md`, `docs/MARKETPULSE_CONTEXT.md`, `docs/DEVELOPMENT_LOG.md`, and `docs/INTERVIEW_PREPARATION.md`.
+
+### [2026-12-14] Task P7-02: Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs
+
+- **Status:** Completed (awaiting `P7-03` approval)
+- **Summary:**
+  - Implemented `server/src/modules/campaigns/{campaign.service.js, campaign.controller.js, campaign.routes.js}` and mounted `/api/v1/campaigns` in `server/src/app.js`.
+  - Delivered all 9 endpoints (`POST /`, `GET /`, `GET /:id`, `PATCH /:id`, `PATCH /:id/archive`, `PATCH /:id/restore`, `GET /:id/audience`, `POST /:id/audience`, `DELETE /:id/audience/:companyId`) enforcing `MANAGE_CAMPAIGNS`/`MANAGE_CAMPAIGN_AUDIENCE` (`admin` and `marketing_manager`; `403` for `sales_manager` and `sales_representative`), CSRF protection, `includeArchived=true` semantics, `validateEffectiveCampaignDates()` on partial updates, audience-matching filters, Option B `CampaignAccount` soft-archival (`archivedAt: Date | null` + partial unique index `{ campaignId: 1, companyId: 1 }` where `archivedAt: null`) preserving historical attribution periods `[targetedAt, min(archivedAt, campaignEndExclusive))`, `E11000`-safe idempotent audience additions, explicit partial-failure audit accuracy, and `CAMP-01` `CAMPAIGN_TARGET_REACHED` deduplicated `AuditLog` recording (`deduplicationKey: CAMPAIGN_TARGET_REACHED:<campaignId>` with `throwOnError: true`).
+  - Added `server/tests/integration/p7-02-campaigns-api.test.js` covering Campaign CRUD, validation, lifecycle, audience matching, Option B removal/re-addition preserving historical records, concurrent `E11000` handling, multi-company partial-failure audit accuracy, RBAC across all 4 roles, and Marketing Manager positive campaign-scoped access on `/companies`, `/companies/:id`, `/companies/:id/activities`, `/contacts`, and `/contacts/:id` (plus archived campaign/association exclusion).
+  - Synchronized `docs/API_DOCUMENTATION.md`, `docs/openapi.yaml`, `docs/DEVELOPMENT_LOG.md`, `docs/INTERVIEW_PREPARATION.md`, and `docs/MARKETPULSE_CONTEXT.md`.

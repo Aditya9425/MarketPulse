@@ -204,14 +204,27 @@ export function getBusinessDayEndExclusiveUtc(dateInput, timeZone = DEFAULT_BUSI
 
 /**
  * Resolve UTC attribution bounds [startInclusive, endExclusive) for a CampaignAccount
- * under ANA-02 using the configured business timezone for the campaign end boundary.
+ * under ANA-02: [targetedAt, min(archivedAt, campaignEndExclusive)) using the configured
+ * business timezone for the campaign end boundary.
  */
 export function getCampaignAttributionBoundsUtc(
-  { targetedAt, endDate },
+  { targetedAt, archivedAt = null, endDate },
   timeZone = DEFAULT_BUSINESS_TIMEZONE
 ) {
   const startInclusive = targetedAt ? new Date(targetedAt) : null;
-  const endExclusive = endDate ? getBusinessDayEndExclusiveUtc(endDate, timeZone) : null;
+  const campaignEndExclusive = endDate ? getBusinessDayEndExclusiveUtc(endDate, timeZone) : null;
+  const archivedEndExclusive = archivedAt ? new Date(archivedAt) : null;
+
+  let endExclusive = campaignEndExclusive;
+  if (campaignEndExclusive && archivedEndExclusive) {
+    endExclusive =
+      archivedEndExclusive.getTime() < campaignEndExclusive.getTime()
+        ? archivedEndExclusive
+        : campaignEndExclusive;
+  } else if (archivedEndExclusive) {
+    endExclusive = archivedEndExclusive;
+  }
+
   return {
     startInclusive,
     endExclusive

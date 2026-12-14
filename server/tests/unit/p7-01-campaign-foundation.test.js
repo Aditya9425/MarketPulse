@@ -49,17 +49,22 @@ describe("P7-01 Campaign Foundation", () => {
     expect(CAMPAIGN_SORT_FIELDS).toContain("minimumIntentScore");
   });
 
-  it("defines Campaign and CampaignAccount schemas without unapproved CampaignAccount.status", () => {
+  it("defines Campaign and CampaignAccount schemas with Option B archivedAt and partial unique index", () => {
     expect(CampaignAccount.schema.path("status")).toBeUndefined();
     expect(CampaignAccount.schema.path("campaignId")).toBeDefined();
     expect(CampaignAccount.schema.path("companyId")).toBeDefined();
     expect(CampaignAccount.schema.path("targetedAt")).toBeDefined();
+    expect(CampaignAccount.schema.path("archivedAt")).toBeDefined();
 
     const campaignAccountIndexes = CampaignAccount.schema.indexes();
-    const uniqueCompound = campaignAccountIndexes.find(
-      ([fields, opts]) => fields.campaignId === 1 && fields.companyId === 1 && opts?.unique === true
+    const uniqueActiveCompound = campaignAccountIndexes.find(
+      ([fields, opts]) =>
+        fields.campaignId === 1 &&
+        fields.companyId === 1 &&
+        opts?.unique === true &&
+        opts?.partialFilterExpression?.archivedAt === null
     );
-    expect(uniqueCompound).toBeDefined();
+    expect(uniqueActiveCompound).toBeDefined();
 
     expect(Campaign.schema.path("archivedAt")).toBeDefined();
     expect(Campaign.schema.path("targetCompanyCount")).toBeDefined();
@@ -256,6 +261,42 @@ describe("P7-01 Campaign Foundation", () => {
     expect(() => getBusinessDayStartUtc("2011-12-30", "Pacific/Apia")).toThrow(
       /does not exist in timezone Pacific\/Apia/
     );
+
+    // Option B ANA-02 attribution windows: [targetedAt, min(archivedAt, campaignEndExclusive))
+    const period1Bounds = getCampaignAttributionBoundsUtc(
+      {
+        targetedAt: new Date("2026-12-10T10:00:00.000Z"),
+        archivedAt: new Date("2026-12-12T10:00:00.000Z"),
+        endDate: new Date("2026-12-20T00:00:00.000Z")
+      },
+      "Asia/Kolkata"
+    );
+    expect(period1Bounds.startInclusive.toISOString()).toBe("2026-12-10T10:00:00.000Z");
+    expect(period1Bounds.endExclusive.toISOString()).toBe("2026-12-12T10:00:00.000Z");
+
+    const isInBounds = (ts, bounds) =>
+      ts.getTime() >= bounds.startInclusive.getTime() &&
+      ts.getTime() < bounds.endExclusive.getTime();
+
+    // Inclusive targetedAt, exclusive archivedAt
+    expect(isInBounds(new Date("2026-12-10T10:00:00.000Z"), period1Bounds)).toBe(true);
+    expect(isInBounds(new Date("2026-12-12T10:00:00.000Z"), period1Bounds)).toBe(false);
+    // Event after removal is NOT attributed to earlier association
+    expect(isInBounds(new Date("2026-12-13T00:00:00.000Z"), period1Bounds)).toBe(false);
+
+    // Re-addition starts a new association period capped by campaignEndExclusive
+    const period2Bounds = getCampaignAttributionBoundsUtc(
+      {
+        targetedAt: new Date("2026-12-14T08:00:00.000Z"),
+        archivedAt: null,
+        endDate: new Date("2026-12-20T00:00:00.000Z")
+      },
+      "Asia/Kolkata"
+    );
+    expect(period2Bounds.startInclusive.toISOString()).toBe("2026-12-14T08:00:00.000Z");
+    expect(period2Bounds.endExclusive.toISOString()).toBe("2026-12-20T18:30:00.000Z");
+    expect(isInBounds(new Date("2026-12-15T12:00:00.000Z"), period2Bounds)).toBe(true);
+    expect(isInBounds(new Date("2026-12-20T18:30:00.000Z"), period2Bounds)).toBe(false);
   });
 
   it("enforces campaign permissions, excludes archived campaigns, and propagates non-test DB disconnections", async () => {
@@ -302,7 +343,10 @@ describe("P7-01 Campaign Foundation", () => {
     vi.stubEnv("NODE_ENV", "test");
     const ids = await getCampaignScopedCompanyIds();
     expect(campaignFindMock).toHaveBeenCalledWith({ archivedAt: null });
-    expect(accountFindMock).toHaveBeenCalledWith({ campaignId: { $in: ["camp_active_1"] } });
+    expect(accountFindMock).toHaveBeenCalledWith({
+      campaignId: { $in: ["camp_active_1"] },
+      archivedAt: null
+    });
     expect(ids).toEqual(["comp_1", "comp_2"]);
   });
 

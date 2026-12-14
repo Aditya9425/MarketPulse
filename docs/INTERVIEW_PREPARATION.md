@@ -1585,3 +1585,14 @@ MarketPulse needed to capture real visitor engagement from its designated jewell
 - **Partial-Update Date Validation (`validateEffectiveCampaignDates`):** Evaluates effective `startDate` and `endDate` against existing persisted dates during `PATCH` updates so an update cannot set `endDate < startDate` by omitting the unchanged boundary.
 - **Centralized Campaign Scoping (`campaignScope.service.js`):** Replaces duplicated local helpers across `company.service.js`, `contact.service.js`, and `activity.service.js` with a single `getCampaignScopedCompanyIds()` that filters for `Campaign.archivedAt === null` while preserving historical `CampaignAccount` rows.
 - **Idempotent Audit Deduplication (`audit.service.js`):** Non-transactional `E11000` errors with a `deduplicationKey` return `null` idempotently even when `throwOnError: true`, whereas other DB errors are rethrown and transactional `11000` errors still abort/throw.
+
+---
+
+## Task P7-02: Campaign CRUD, Audience Management & Campaign-Scoped RBAC (`2026-12-14`)
+
+### 1. Core Design & Business Rules
+
+- **Service-Layer Lifecycle & Audience Matching (`campaign.service.js`):** Enforces `validateEffectiveCampaignDates()` on partial `PATCH` updates, `includeArchived=true` archival visibility, `409 CAMPAIGN_NOT_ARCHIVED` on active-campaign restore, and `buildAudienceMatchingFilter()` (`archivedAt: null`, `targetIndustry`, `targetLocation`, `minimumIntentScore`, `targetCompanySize`).
+- **Option B Historical `CampaignAccount` Preservation & `ANA-02` Windows:** `CampaignAccount` uses `archivedAt: Date | null` with a partial unique index `{ campaignId: 1, companyId: 1 }` (`partialFilterExpression: { archivedAt: null }`). Removing a company sets `archivedAt` instead of deleting the row; re-adding inserts a fresh document with a new `targetedAt` so each document models a distinct attribution window `[targetedAt, min(archivedAt, campaignEndExclusive))`.
+- **Idempotent Audience, Partial-Failure Accuracy & `CAMP-01` Target Threshold:** `addCompaniesToAudience` handles `{ campaignId, companyId }` `E11000` duplicates idempotently, records `CAMPAIGN_AUDIENCE_UPDATED` on mid-batch failures only for actually-persisted additions (`partialFailure: true`) while rethrowing the error, and `checkAndRecordTargetReached` records `CAMPAIGN_TARGET_REACHED` with `deduplicationKey: CAMPAIGN_TARGET_REACHED:<campaignId>` and `throwOnError: true`.
+- **Marketing Manager Campaign-Scoped Access:** Verified end-to-end via `campaignScope.service.js` (`archivedAt: null` on both `Campaign` and `CampaignAccount`) across `/companies`, `/companies/:id`, `/companies/:id/activities`, `/contacts`, and `/contacts/:id`.

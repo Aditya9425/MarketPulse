@@ -1016,3 +1016,208 @@ paths:
           description: Admin permission or CSRF validation failed
         "404":
           description: Company not found or archived
+
+  /campaigns:
+    post:
+      summary: Create a marketing campaign (Admin or Marketing Manager)
+      security:
+        - cookieAuth: []
+      responses:
+        "201":
+          description: Campaign created
+        "400":
+          description: Validation error or invalid date/mass-assignment payload
+        "403":
+          description: Permission denied or CSRF validation failed
+    get:
+      summary: List marketing campaigns with includeArchived, status, search, and API-01 pagination
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: includeArchived
+          schema:
+            type: string
+            enum: ["true", "false"]
+            default: "false"
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [Draft, Active, Completed]
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Campaigns retrieved
+        "403":
+          description: Permission denied
+  /campaigns/{id}:
+    get:
+      summary: Get campaign details by ID (supports includeArchived=true)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: includeArchived
+          schema:
+            type: string
+            enum: ["true", "false"]
+            default: "false"
+      responses:
+        "200":
+          description: Campaign retrieved
+        "400":
+          description: Invalid ObjectId
+        "403":
+          description: Permission denied
+        "404":
+          description: Campaign not found
+    patch:
+      summary: Partially update an active campaign with effective date validation
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign updated
+        "400":
+          description: Validation error or invalid effective dates
+        "403":
+          description: Permission denied or CSRF validation failed
+        "404":
+          description: Campaign not found
+  /campaigns/{id}/archive:
+    patch:
+      summary: Soft-archive a campaign via archivedAt (Admin or Marketing Manager)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign archived
+        "403":
+          description: Permission denied or CSRF validation failed
+        "404":
+          description: Campaign not found
+  /campaigns/{id}/restore:
+    patch:
+      summary: Restore an archived campaign (Admin or Marketing Manager)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign restored
+        "403":
+          description: Permission denied or CSRF validation failed
+        "404":
+          description: Campaign not found
+        "409":
+          description: Campaign is not archived
+  /campaigns/{id}/audience:
+    get:
+      summary: Get associated companies and paginated matching candidate companies
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: page
+          schema:
+            type: integer
+            default: 1
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 20
+      responses:
+        "200":
+          description: Campaign audience retrieved
+        "403":
+          description: Permission denied
+        "404":
+          description: Campaign not found
+    post:
+      summary: Associate active companies with a campaign idempotently and check CAMP-01 threshold
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Campaign audience updated (partialSuccess is false)
+        "207":
+          description: Partial success — earlier companies associated and audited, later insertion failed (includes partialSuccess, addedCompanyIds, skippedDuplicateIds, failedCompanyId, associatedCount, targetReached)
+        "400":
+          description: Validation error
+        "403":
+          description: Permission denied or CSRF validation failed
+        "404":
+          description: Campaign or target company not found
+        "500":
+          description: Complete failure (no associations persisted) or CAMPAIGN_AUDIENCE_AUDIT_FAILED (persisted IDs reported in error.details)
+  /campaigns/{id}/audience/{companyId}:
+    delete:
+      summary: Remove a company association from an active campaign
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: companyId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Company removed from campaign audience
+        "403":
+          description: Permission denied or CSRF validation failed
+        "404":
+          description: Campaign or association not found

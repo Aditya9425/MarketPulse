@@ -32,7 +32,8 @@ export async function getCampaignScopedCompanyIds() {
 
   const activeCampaignIds = activeCampaigns.map((campaign) => campaign._id);
   const rows = await CampaignAccount.find({
-    campaignId: { $in: activeCampaignIds }
+    campaignId: { $in: activeCampaignIds },
+    archivedAt: null
   })
     .select("companyId")
     .lean();

@@ -238,6 +238,12 @@ export const manageCampaignAudienceSchema = z
   })
   .strict();
 
+export const listCampaignAudienceQuerySchema = z
+  .object({
+    ...paginationQueryFields
+  })
+  .strict();
+
 export const campaignAnalyticsQuerySchema = z
   .object({
     from: optionalDateSchema,

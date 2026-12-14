@@ -236,15 +236,18 @@ Stores website contact form submissions separately from anonymous browsing event
 
 ### 6.2 `CampaignAccounts` (`server/src/modules/campaigns/campaignAccount.model.js`)
 
-Associates target companies with campaigns under `ANA-02`. Historical records are preserved when a campaign is archived. (No unapproved `status` field; enquiries and converted leads are computed dynamically from `Enquiries` and `Leads` within the `ANA-02` attribution window.)
+Associates target companies with campaigns under `ANA-02` using Option B historical preservation (`archivedAt: Date | null`). Removing a company from a campaign's active audience soft-archives the `CampaignAccount` record (`archivedAt: new Date()`); re-adding creates a new `CampaignAccount` record with a fresh `targetedAt` rather than reactivating or overwriting the archived period. Each document represents one distinct attribution period `[targetedAt, min(archivedAt, campaignEndExclusive))` (inclusive `targetedAt`, exclusive `archivedAt` and campaign end).
 
-| Field        | Type       | Required | Constraints / Notes                                      |
-| :----------- | :--------- | :------- | :------------------------------------------------------- |
-| `_id`        | `ObjectId` | Yes      | Primary key                                              |
-| `campaignId` | `ObjectId` | Yes      | Ref `Campaigns`                                          |
-| `companyId`  | `ObjectId` | Yes      | Ref `Companies`                                          |
-| `targetedAt` | `Date`     | Yes      | Default `Date.now`; start of `ANA-02` attribution window |
-| `addedBy`    | `ObjectId` | Yes      | Ref `Users`                                              |
-| `createdAt`  | `Date`     | Yes      | Mongoose timestamp (`updatedAt: false`)                  |
+| Field        | Type       | Required | Constraints / Notes                                                   |
+| :----------- | :--------- | :------- | :-------------------------------------------------------------------- |
+| `_id`        | `ObjectId` | Yes      | Primary key                                                           |
+| `campaignId` | `ObjectId` | Yes      | Ref `Campaigns`                                                       |
+| `companyId`  | `ObjectId` | Yes      | Ref `Companies`                                                       |
+| `targetedAt` | `Date`     | Yes      | Default `Date.now`; inclusive start of `ANA-02` window                |
+| `addedBy`    | `ObjectId` | Yes      | Ref `Users`                                                           |
+| `archivedAt` | `Date`     | No       | Default `null`; exclusive end of `ANA-02` period on removal (`DB-01`) |
+| `createdAt`  | `Date`     | Yes      | Mongoose timestamp (`updatedAt: false`)                               |
 
-**Indexes:** `{ campaignId: 1, companyId: 1 }` (**unique**), `{ companyId: 1 }`, `{ campaignId: 1, targetedAt: -1 }`.
+**Indexes:** `{ campaignId: 1, companyId: 1 }` (**unique partial index** where `archivedAt: null`), `{ companyId: 1, archivedAt: 1 }`, `{ campaignId: 1, archivedAt: 1, targetedAt: -1 }`.
+
+> **Index Migration Note:** Changing from an unconditional `{ campaignId: 1, companyId: 1 }` unique index to a partial unique index (`partialFilterExpression: { archivedAt: null }`) requires explicitly dropping the old `campaignId_1_companyId_1` index in any existing MongoDB Atlas database before creating the partial unique index; Mongoose does not drop existing indexes automatically.
