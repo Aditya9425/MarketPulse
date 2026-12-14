@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Archive, ArrowLeft, Pencil, Plus, RotateCcw, UserCheck } from "lucide-react";
+import { Archive, ArrowLeft, Pencil, Plus, RefreshCw, RotateCcw, UserCheck } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog.jsx";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
 import { LoadingState } from "../../components/common/LoadingState.jsx";
+import { useAuth } from "../../hooks/useAuth.js";
 import { usePermissions } from "../../hooks/usePermissions.js";
 import { normalizeApiError } from "../../services/api.js";
 import { CAPABILITIES, ROLES } from "../../utils/roles.js";
@@ -17,6 +18,8 @@ import {
   archiveCompany,
   assignCompany,
   getCompanyById,
+  recalculateCompanyIntent,
+  recoverCompanyScoring,
   restoreCompany
 } from "./companies.service.js";
 import { CompanyActivityTimeline } from "./CompanyActivityTimeline.jsx";
@@ -48,7 +51,9 @@ export function CompanyDetailsPage() {
   const [searchParams] = useSearchParams();
   const includeArchived = searchParams.get("includeArchived") === "true";
   const navigate = useNavigate();
+  const { user } = useAuth();
   const { can } = usePermissions();
+  const isAdmin = user?.role === ROLES.ADMIN;
 
   const canEdit = can(CAPABILITIES.EDIT_COMPANIES);
   const canAssign = can(CAPABILITIES.ASSIGN_COMPANIES);
@@ -82,6 +87,13 @@ export function CompanyDetailsPage() {
   const [assignTarget, setAssignTarget] = useState("");
   const [assigning, setAssigning] = useState(false);
   const [assignError, setAssignError] = useState("");
+
+  const [confirmRecalcOpen, setConfirmRecalcOpen] = useState(false);
+  const [recalculating, setRecalculating] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const [scoringError, setScoringError] = useState("");
+  const [scoringSuccess, setScoringSuccess] = useState("");
+  const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
 
   const fetchCompany = useCallback(async () => {
     setLoading(true);
@@ -194,6 +206,66 @@ export function CompanyDetailsPage() {
       setError(normalizeApiError(err).message);
     } finally {
       setRestoring(false);
+    }
+  };
+
+  const handleRecalculateIntent = async () => {
+    if (recalculating || !company) return;
+    setRecalculating(true);
+    setScoringError("");
+    setScoringSuccess("");
+    try {
+      const result = await recalculateCompanyIntent(company._id);
+      setConfirmRecalcOpen(false);
+      setCompany((prev) =>
+        prev
+          ? {
+              ...prev,
+              intentScore: result.intentScore,
+              intentClassification: result.intentClassification
+            }
+          : prev
+      );
+      setScoringSuccess(
+        `Recalculated score: ${result.intentScore}/100 (${result.intentClassification}) across ${result.activitiesEvaluated} activities.`
+      );
+      setTimelineRefreshKey((k) => k + 1);
+    } catch (err) {
+      setConfirmRecalcOpen(false);
+      setScoringError(normalizeApiError(err).message);
+    } finally {
+      setRecalculating(false);
+    }
+  };
+
+  const handleRecoverScoring = async () => {
+    if (recovering || !company) return;
+    setRecovering(true);
+    setScoringError("");
+    setScoringSuccess("");
+    try {
+      const result = await recoverCompanyScoring(company._id, { limit: 25 });
+      setCompany((prev) =>
+        prev
+          ? {
+              ...prev,
+              intentScore: result.companyIntentScore,
+              intentClassification: result.companyIntentClassification
+            }
+          : prev
+      );
+      if (result.eligibleFound === 0) {
+        setScoringSuccess("No pending or failed activities require scoring recovery.");
+      } else {
+        setScoringSuccess(
+          `Recovery batch complete: ${result.processedCount} processed, ${result.skippedCount} skipped, ${result.failedCount} failed (${result.remainingEligibleCount} remaining).`
+        );
+      }
+      setTimelineRefreshKey((k) => k + 1);
+    } catch (err) {
+      setScoringError(normalizeApiError(err).message);
+    } finally {
+      setRecovering(false);
     }
   };
 
@@ -326,9 +398,40 @@ export function CompanyDetailsPage() {
             {company.intentClassification || "Low"})
           </p>
           <p className="mp-text-muted mp-text-sm" style={{ marginTop: "var(--space-2)" }}>
-            Intent score breakdown will populate automatically once website activity tracking and
-            the scoring engine are enabled in Phases 5–6.
+            Scores are computed deterministically by the backend from verified company website
+            activities (0–39 Low, 40–69 Medium, 70–100 High).
           </p>
+
+          {isAdmin && !company.archivedAt && (
+            <div style={{ marginTop: "var(--space-3)" }}>
+              {scoringError && <ErrorState message={scoringError} />}
+              {scoringSuccess && (
+                <div className="mp-alert mp-alert-info" role="status">
+                  {scoringSuccess}
+                </div>
+              )}
+              <div className="mp-action-group" style={{ marginTop: "var(--space-2)" }}>
+                <button
+                  type="button"
+                  className="mp-btn mp-btn-sm"
+                  onClick={() => setConfirmRecalcOpen(true)}
+                  disabled={recalculating || recovering}
+                >
+                  <RefreshCw size={14} aria-hidden="true" />
+                  <span>{recalculating ? "Recalculating..." : "Recalculate Score"}</span>
+                </button>
+                <button
+                  type="button"
+                  className="mp-btn mp-btn-sm"
+                  onClick={handleRecoverScoring}
+                  disabled={recovering || recalculating}
+                >
+                  <RotateCcw size={14} aria-hidden="true" />
+                  <span>{recovering ? "Recovering..." : "Recover Failed Activities"}</span>
+                </button>
+              </div>
+            </div>
+          )}
 
           {canAssign && !company.archivedAt && (
             <form
@@ -481,7 +584,11 @@ export function CompanyDetailsPage() {
           )}
         </section>
 
-        <CompanyActivityTimeline companyId={id} isArchived={Boolean(company.archivedAt)} />
+        <CompanyActivityTimeline
+          companyId={id}
+          isArchived={Boolean(company.archivedAt)}
+          refreshKey={timelineRefreshKey}
+        />
 
         <section className="mp-card" aria-label="Related tasks">
           <h3 className="mp-card-title">Related Tasks</h3>
@@ -555,6 +662,16 @@ export function CompanyDetailsPage() {
         confirming={restoring}
         onConfirm={handleRestore}
         onCancel={() => setConfirmRestoreOpen(false)}
+      />
+
+      <ConfirmDialog
+        isOpen={confirmRecalcOpen}
+        title="Recalculate Intent Score"
+        message={`Re-evaluate all scored and pending activities for "${company.name}" in chronological order and reconcile its buying-intent score?`}
+        confirmLabel="Confirm Recalculate"
+        confirming={recalculating}
+        onConfirm={handleRecalculateIntent}
+        onCancel={() => setConfirmRecalcOpen(false)}
       />
     </div>
   );

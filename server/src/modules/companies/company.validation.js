@@ -106,3 +106,9 @@ export const listCompaniesQuerySchema = z
     sortOrder: z.enum(SORT_ORDERS).default("desc")
   })
   .strict();
+
+export const recoverCompanyScoringSchema = z
+  .object({
+    limit: z.number().int().min(1).max(50).optional().default(25)
+  })
+  .strict();

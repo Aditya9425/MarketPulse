@@ -1,5 +1,6 @@
 import ApiResponse from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
+import * as scoringService from "../scoring/scoring.service.js";
 import * as companyService from "./company.service.js";
 
 export const createCompany = asyncHandler(async (req, res) => {
@@ -66,4 +67,27 @@ export const restoreCompany = asyncHandler(async (req, res) => {
     req
   });
   res.status(200).json(new ApiResponse({ company }, "Company restored successfully"));
+});
+
+export const recalculateCompanyIntent = asyncHandler(async (req, res) => {
+  const recalculation = await scoringService.recalculateCompanyIntentScore({
+    companyId: req.params.id,
+    actor: req.user,
+    req
+  });
+  res
+    .status(200)
+    .json(new ApiResponse({ recalculation }, "Company intent score recalculated successfully"));
+});
+
+export const recoverCompanyScoring = asyncHandler(async (req, res) => {
+  const recovery = await scoringService.recoverCompanyFailedActivities({
+    companyId: req.params.id,
+    actor: req.user,
+    limit: req.body?.limit,
+    req
+  });
+  res
+    .status(200)
+    .json(new ApiResponse({ recovery }, "Company activity scoring recovery completed"));
 });

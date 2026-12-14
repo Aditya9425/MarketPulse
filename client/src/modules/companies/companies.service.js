@@ -65,3 +65,13 @@ export async function listCompanyActivities(companyId, params = {}, { signal } =
     meta: response.data.meta
   };
 }
+
+export async function recalculateCompanyIntent(companyId) {
+  const response = await api.post(`/companies/${companyId}/recalculate-intent`);
+  return response.data.data.recalculation;
+}
+
+export async function recoverCompanyScoring(companyId, { limit = 25 } = {}) {
+  const response = await api.post(`/companies/${companyId}/recover-scoring`, { limit });
+  return response.data.data.recovery;
+}

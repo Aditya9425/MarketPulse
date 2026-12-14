@@ -1509,3 +1509,20 @@ MarketPulse needed to capture real visitor engagement from its designated jewell
 - Replaced the `698B` placeholder PDF with the finalized 3-page (`113 KB`) Aurelia ERP brochure while preserving `brochure_download` tracking across `Home`, `Product`, and `Pricing`.
 - Removed the internal `evt_*` reference from the Contact form success alert while preserving `pendingEventIdRef` internally for retry idempotency.
 - Verified with `npm test --workspace=demo-website` (13 passed), `npm run test:e2e` (9 passed), `npm run build:demo`, `npm run lint`, and `npm run format:check`.
+
+---
+
+## Phase 6: Buying-Intent Scoring Engine, Concurrency & Bounded Recovery (`P6-01`–`P6-03`, 2026-12-10)
+
+### 1. Core Design & Business Rules
+
+- **Deterministic Weights & Classification:** `homepage_visit` (`+5`), `product_page_visit` (`+10`), `pricing_page_visit` (`+20`), `brochure_download` (`+15`), `contact_form_submission` (`+30`), `repeated_visit` (`+10`), capped at `100` (`0–39` Low, `40–69` Medium, `70–100` High).
+- **Option A & `SCORE-01`:** Only activities associated with an active, verified `companyId` award points (anonymous browsing events score `0`). `repeated_visit` requires a prior qualifying event in a distinct `sessionId` within the preceding 24 hours, awarded at most once per visitor per rolling 24-hour window.
+- **High-Intent Transition Deduplication:** When a company's classification transitions from non-`High` to `High`, `AuditLog` records `COMPANY_HIGH_INTENT_REACHED` with a partial-unique `deduplicationKey` (`COMPANY_HIGH_INTENT_REACHED:<companyId>:<triggerEventId>`). Persistent `Notifications` and Socket.IO delivery remain deferred to Phase 9.
+
+### 2. Concurrency, Idempotency & Bounded Recovery
+
+- **Atomic Claim Guard:** `scoreActivityById` claims activities via `Activity.findOneAndUpdate({ _id, processingStatus: { $in: ["pending_scoring", "scoring_failed"] } }, ..., { _allowScoringUpdate: true })`, ensuring concurrent tracking or recovery workers cannot award points twice.
+- **Transaction + Stale-Score Fallback:** When MongoDB replica-set transactions are available, `Activity`, `Company`, and `AuditLog` commit together. On standalone instances or interrupted writes, `reconcileCompanyScoreIfStale` repairs any drift between `SCORED` activities and `Company.intentScore`.
+- **Bounded Per-Company Recovery (`POST /api/v1/companies/:id/recover-scoring`):** Admin-only, CSRF-protected, capped at `limit <= 50` (default `25`), sorted chronologically (`occurredAt: 1, createdAt: 1, eventId: 1`). Uses a fresh post-processing `countDocuments` for `remainingEligibleCount` and `hasMore` (never subtracting `processedCount`, since skipped/failed items may remain), sanitizes errors (`SCORING_PROCESSING_ERROR` in response, full stack in Pino), and exposes `auditRecorded: true/false` without failing committed score updates if audit logging fails.
+- **Measured Query Plan (`explain("executionStats")`):** Verified against MongoDB Atlas that the recovery query uses `IXSCAN` on `companyId_1_occurredAt_-1` plus a bounded top-K `SORT` (`limitAmount: 25`, `memLimit: 32MB`, `2ms`), avoiding unnecessary duplicate indexes.

@@ -286,3 +286,25 @@
   - **Finalized Brochure Integration:** Replaced `demo-website/public/brochures/aurelia-erp-brochure.pdf` with the finalized 3-page (`113 KB`) Aurelia ERP brochure PDF and verified all 3 download entry points (`Home`, `Product`, `Pricing`) and `brochure_download` tracking.
 - **Verification:** `npm test --workspace=demo-website` (13 passed), `npm run build:demo` (passed), `npm run test:client` (39 passed), `npm run build:client` (passed), `npm run test:e2e` (9 passed), `npm run lint` (passed), `npm run format:check` (passed).
 - **Remaining Limitations:** Live MongoDB replica-set transaction rollback, `E11000` partial unique index enforcement (`Lead.sourceEventId`, `AuditLog.deduplicationKey`), and live lease contention remain unverified against a live replica-set `mongod` (`TEST_MONGODB_URI` unset locally).
+
+## Phase 6: Buying-Intent Scoring Engine
+
+### [2026-12-10] Tasks P6-01 & P6-02: Deterministic Scoring Engine & Tracking Integration (Committed in `bf504f2`)
+
+- **Status:** Completed & Verified
+- **Approved Decisions:** Option A (only verified active `companyId` activities award points; anonymous browsing events score `0`), `SCORE-01` (`repeated_visit` requires prior qualifying event in distinct `sessionId` within 24h, max once per visitor per rolling 24h), High-Intent transition (`>= 70`) recorded via deduplicated `AuditLog` (`COMPANY_HIGH_INTENT_REACHED`), `Notifications` + Socket.IO deferred to Phase 9.
+- **Summary:**
+  - **P6-01:** Added `ACTIVITY_SCORING_WEIGHTS`, `MAX_INTENT_SCORE = 100`, `REPEAT_VISIT_WINDOW_MS`, and `QUALIFYING_REPEAT_PRIOR_EVENT_TYPES` in `server/src/constants/activity.js`; implemented `evaluateActivityEligibility`, `computeScoreSummary`, `scoreActivityById` (atomic `findOneAndUpdate` claim + MongoDB transaction/stale-score reconciliation fallback), `reconcileCompanyScoreIfStale`, and `recalculateCompanyIntentScore` in `server/src/modules/scoring/scoring.service.js`; added 9 unit tests in `server/tests/unit/p6-01-scoring-engine.test.js`.
+  - **P6-02:** Integrated `scoreActivitySafely` into `tracking.service.js` (`recordBrowsingEvent` and `submitEnquiry`) post-commit so scoring failures never roll back CRM `Enquiry`/`Lead`/`Activity` records; added 6 integration tests in `server/tests/integration/p6-02-tracking-scoring.test.js`.
+
+### [2026-12-10] Task P6-03: Admin Recalculation API, Bounded Per-Company Recovery & Dashboard Integration
+
+- **Status:** Completed
+- **Summary:**
+  - Added `recoverCompanyFailedActivities` in `server/src/modules/scoring/scoring.service.js` reusing `scoreActivityById` with bounded chronological selection (`limit` `1..50`, default `25`), fresh post-processing `remainingEligibleCount` / `hasMore` counts, explicit distinction between processed, skipped (`not_found`, `already_scored_or_concurrently_claimed`, `no_longer_eligible`), and failed outcomes, sanitized error responses (`SCORING_PROCESSING_ERROR` with detailed Pino server logs), and observable `auditRecorded` flag (`COMPANY_SCORING_RECOVERED` with `throwOnError: false`).
+  - Verified query plan via `explain("executionStats")` against MongoDB Atlas: `Activity.find({ companyId, processingStatus: { $in: [...] } }).sort({ occurredAt: 1, createdAt: 1, eventId: 1 }).limit(25)` uses `IXSCAN` on `companyId_1_occurredAt_-1` followed by a bounded top-K `SORT` (`limitAmount: 25`, `memLimit: 32MB`, `2ms`); no duplicate index added.
+  - Added `recoverCompanyScoringSchema` in `company.validation.js`, `recalculateCompanyIntent` & `recoverCompanyScoring` in `company.controller.js`, and Admin-only CSRF-protected `POST /api/v1/companies/:id/recalculate-intent` & `POST /api/v1/companies/:id/recover-scoring` routes in `company.routes.js`.
+  - Added 6 Supertest integration tests in `server/tests/integration/p6-03-scoring-admin-api.test.js` (RBAC, CSRF, validation, company isolation, concurrent recovery, post-processing counts, sanitized errors, audit failure resilience) and `TEST_MONGODB_URI`-gated real-DB tests in `server/tests/integration/p6-db-integration.test.js`.
+  - Integrated `recalculateCompanyIntent` and `recoverCompanyScoring` into `client/src/modules/companies/{companies.service.js, CompanyDetailsPage.jsx, CompanyActivityTimeline.jsx}` with Admin-only visibility, confirmation dialog, loading/success/error states, and 3 RTL tests in `client/tests/CompanyDetailsPage.test.jsx`.
+  - Synchronized `docs/API_DOCUMENTATION.md` (including removing duplicate Section 8), `docs/openapi.yaml`, `docs/DEVELOPMENT_LOG.md`, `docs/MARKETPULSE_CONTEXT.md`, and `docs/INTERVIEW_PREPARATION.md`.
+- **Remaining Limitations:** Real MongoDB replica-set tests (`p2-db-integration.test.js`, `p3-db-integration.test.js`, `p6-db-integration.test.js` — 5 skipped tests) remain skipped locally when `TEST_MONGODB_URI` is unset.

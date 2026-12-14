@@ -1,7 +1,7 @@
 # MarketPulse — Persistent Project Context & Handover Document
 
 > **Purpose:** Single persistent memory and handover document for starting new Antigravity chats with minimal token overhead and zero loss of verified engineering state.
-> **Last Verified:** 2026-12-10 (Phase 5 closed + Aurelia post-closure polish)
+> **Last Verified:** 2026-12-14 (`P6-03` implemented and verified, uncommitted; `HEAD` at `bf504f2`)
 
 ---
 
@@ -11,7 +11,7 @@
 - **Purpose:** B2B sales and marketing intelligence platform (CRM, single-website visitor tracking, deterministic buying-intent scoring, campaign management, analytics, task management, and real-time notifications).
 - **Problem Being Solved:** Businesses selling ERP software to jewellery manufacturers, wholesalers, and retailers face fragmented prospect records, no systematic buying-intent measurement, disconnected sales/marketing workflows, and poor follow-up tracking.
 - **Target Users (Frozen V1 Roles):** `admin`, `sales_manager`, `sales_representative`, `marketing_manager`.
-- **Current Version / Release:** V1 (Frozen Baseline) — **Phases 1–5 Completed** (`P1-01`..`P5-06`), **Phase 6 Ready**.
+- **Current Version / Release:** V1 (Frozen Baseline) — **Phases 1–6 Completed** (`P1-01`..`P6-03`), **Phase 7 Ready**.
 - **V1 Scope & Explicit Exclusions:**
   - **Included:** Tracking and managing **one** designated jewellery ERP demonstration website (`demo-website/`) + MarketPulse dashboard (`client/`) + modular monolith backend (`server/`) + MongoDB Atlas + authenticated Socket.IO.
   - **Excluded (Out of V1 Scope):** Multi-website tracking, multi-tenant SaaS architecture, general-purpose tracking SDK, cross-website visitor identity, IP-based identification/enrichment, AI-powered features, microservices, Kafka, external email/ad integrations.
@@ -38,15 +38,15 @@ Follow this precedence order. If two documents contradict each other, **stop and
 
 ## C. Technology Stack (Frozen)
 
-| Layer                           | Technologies & Verified Installed Versions                                                                                                                                                                            | Responsibility                                                         |
-| :------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
-| **Runtime & Pkg Mgr**           | Node.js `24.23.0` (`/usr/local/bin/node`, CI `node-version: "24"`, `engines >= 20`), npm `11.17.0` workspaces                                                                                                         | Monorepo orchestration (`client`, `server`, `demo-website`)            |
-| **Backend (`server/`)**         | Express `5.3.0`, Mongoose `8.24.12`, Zod `4.6.7`, Pino `9.14.0`, Helmet `8.3.0`, CORS `2.8.6`, `cookie-parser@1.4.7`, `express-rate-limit@7.5.1`, `bcrypt@6.0.0`, `jsonwebtoken@9.0.3`                                | Modular monolith REST API (`/api/v1`), auth, RBAC, validation, logging |
-| **Backend (Phase 5+ Planned)**  | `socket.io`, `multer` _(not installed yet)_                                                                                                                                                                           | Real-time notifications, file handling                                 |
-| **Dashboard (`client/`)**       | React `19.3.1`, `react-dom@19.3.1`, `react-router-dom@7.x`, Vite `6.4.6`, Axios `1.22.0`, `lucide-react@0.487.0`, CSS3 custom properties _(planned: `recharts`, `socket.io-client`)_                                  | Dashboard UI, auth/RBAC routes, light/dark themes, credentialed APIs   |
-| **Demo Site (`demo-website/`)** | React `19.3.1`, `react-dom@19.3.1`, Vite `6.4.6`                                                                                                                                                                      | Designated jewellery ERP demo website + isolated tracking              |
-| **Testing & Quality**           | Vitest `4.1.12`, Supertest `7.3.2`, `@testing-library/react@16.3.3`, `@testing-library/jest-dom@6.9.1`, `@testing-library/user-event@14.6.14`, `jsdom@26.1.0`, `@playwright/test`, ESLint `9.39.5`, Prettier `3.10.2` | Unit, integration, API, frontend, E2E (Chromium), lint, formatting     |
-| **Database & CI**               | MongoDB Atlas (`marketpulse-cluster`, DB `/marketpulse`), GitHub Actions (`.github/workflows/ci.yml`)                                                                                                                 | Persistence & automated CI                                             |
+| Layer                           | Technologies & Verified Installed Versions                                                                                                                                                                                                                           | Responsibility                                                         |
+| :------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------- |
+| **Runtime & Pkg Mgr**           | Node.js `24.23.0` (`/usr/local/bin/node`, CI `node-version: "24"`, `engines >= 20`), npm `11.17.0` workspaces                                                                                                                                                        | Monorepo orchestration (`client`, `server`, `demo-website`)            |
+| **Backend (`server/`)**         | Express `^5.1.0`, Mongoose `^8.13.2` (resolved `8.24.12`), Zod `^4.6.7`, Pino `^9.6.0`, Helmet `^8.1.0`, CORS `^2.8.5`, `cookie-parser@^1.4.7`, `express-rate-limit@^7.5.0`, `bcrypt@^6.0.0`, `jsonwebtoken@^9.0.3`                                                  | Modular monolith REST API (`/api/v1`), auth, RBAC, validation, logging |
+| **Backend (Phase 7+ Planned)**  | `socket.io`, `multer` _(not installed yet)_                                                                                                                                                                                                                          | Real-time notifications, file handling                                 |
+| **Dashboard (`client/`)**       | React `^19.1.0`, `react-dom@^19.1.0`, `react-router-dom@^7.18.7`, Vite `^6.3.2` (resolved `6.4.6`), Axios `^1.8.4`, `lucide-react@^0.487.0`, CSS3 custom properties _(planned: `recharts`, `socket.io-client`)_                                                      | Dashboard UI, auth/RBAC routes, light/dark themes, credentialed APIs   |
+| **Demo Site (`demo-website/`)** | React `^19.1.0`, `react-dom@^19.1.0`, `react-router-dom@^7.18.7`, Vite `^6.3.2`, `tailwindcss@^4.3.5`, `@tailwindcss/vite@^4.3.5`, `@radix-ui/react-slot@^1.5.3`, `lucide-react@^0.487.0`, `clsx@^2.1.1`, `tailwind-merge@^3.7.3`, `class-variance-authority@^0.7.1` | Designated jewellery ERP demo website + isolated tracking              |
+| **Testing & Quality**           | Vitest `^4.1.12`, Supertest `^7.1.0`, `@testing-library/react@^16.3.0`, `@testing-library/jest-dom@^6.6.3`, `@testing-library/user-event@^14.6.14`, `jsdom@^26.1.0`, `@playwright/test@^1.65.2`, ESLint `^9.22.0`, Prettier `^3.5.3`                                 | Unit, integration, API, frontend, E2E (Chromium), lint, formatting     |
+| **Database & CI**               | MongoDB Atlas (`marketpulse-cluster`, DB `/marketpulse`), GitHub Actions (`.github/workflows/ci.yml`)                                                                                                                                                                | Persistence & automated CI                                             |
 
 ---
 
@@ -83,39 +83,44 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
   - Minimal `Aurelia ERP` shell (`src/App.jsx`, `src/main.jsx`, `src/styles/globals.css`).
   - Isolated `src/tracking/tracker.js` (`initTrackingPlaceholder()`) with zero UI imports and not yet wired to UI.
 
-### 3. Planned Architecture (Phase 2+ — Not Yet Implemented)
+### 3. Implemented vs. Planned Architecture (Phases 2–9)
 
-- **Phase 2 (Auth & RBAC):** `Users`, `RefreshTokens`, `AuditLogs` models; JWT access/refresh HTTP-only cookies + rotation + reuse detection; CSRF protection; RBAC + object-level authorization middleware.
-- **Phase 3–4 (CRM):** `Companies`, `Contacts`, `Leads` modules with status transition rules and archival.
-- **Phase 5–6 (Tracking & Scoring):** `demo-website` pages + consent/visitor/session/eventQueue; `Activities` with unique `eventId` idempotency; deterministic 0–100 scoring engine.
-- **Phase 7–9 (Campaigns, Analytics, Tasks, Notifications):** `Campaigns`, `CampaignAccounts`, MongoDB aggregation analytics, `Tasks`, `Notifications` + authenticated Socket.IO (`user:<userId>` rooms).
+- **Phase 2 (Auth & RBAC — Implemented):** `Users`, `RefreshTokens`, `Invitations`, `AuditLogs` models; JWT access/refresh HTTP-only cookies + rotation + reuse detection; CSRF protection; RBAC + object-level authorization middleware.
+- **Phase 3–4 (CRM — Implemented):** `Companies`, `Contacts`, `Leads` modules with `LEAD-01` status transition rules and `DB-01` archival/restore.
+- **Phase 5–6 (Tracking & Scoring — Implemented, `P6-03` uncommitted):** `demo-website` pages + consent/visitor/session/eventQueue; `Activities` & `Enquiries` with unique `eventId` idempotency; deterministic 0–100 scoring engine (`SCORE-01`, Option A) + Admin recalculation & bounded per-company recovery.
+- **Phase 7–9 (Planned):** `Campaigns`, `CampaignAccounts`, MongoDB aggregation analytics, `Tasks`, `Notifications` + authenticated Socket.IO (`user:<userId>` rooms).
 
 ---
 
 ## E. Development Progress
 
-| Phase           | Objective                                                                              | Tasks & IDs                                                                                                                                                                                                                                                            | Key Commits                                                                            | Completion Status                                                                                             |
-| :-------------- | :------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------ |
-| **Phase 0**     | Requirements, architecture, DB, security, API, testing sign-off                        | PRD v1.1, TDD, Phase 0 Sign-off                                                                                                                                                                                                                                        | `8482721` (docs committed)                                                             | **COMPLETED** _(Section 17 `Proposed` items await explicit approval per phase)_                               |
-| **Phase 1**     | Foundation & Infrastructure Setup                                                      | `P1-01` Root/Git/Lint/Docs; `P1-02` Server & Health; `P1-03` Client & Theme; `P1-04` Demo Website Shell; `P1-04.1` Zod/Vitest Security Fix; `P1-05` CI & Playwright; `P1-06` Live Atlas `/marketpulse` Verification                                                    | `8482721`, `a31f395`, `0a211cf`, `15de225`, `bf5fa33`, `5bffca2`, `4881646`, `97b12e6` | **COMPLETED** _(locally verified; hosted CI run unverified on private repo)_                                  |
-| **Phase 2**     | Authentication & RBAC                                                                  | `P2-01` Models/Utils/CLI; `P2-02` Auth APIs/CSRF/RBAC/Audit; `P2-03` Frontend Auth/Router/Users UI; `P2-04` Audit Logs UI; `P2-05` Admin Password Reset                                                                                                                | `7917731`, `1fb49e2`                                                                   | **COMPLETED** (`SEC-01..03`, `RBAC-02` approved; live `TEST_MONGODB_URI` pending)                             |
-| **Phase 3**     | Company Management                                                                     | `P3-01` Schema/Validation/Pagination; `P3-02` Company APIs/RBAC/OpenAPI; `P3-03` Backend Tests; `P3-04` Companies UI; `P3-05` RTL/E2E/Polish/Archived/Restore                                                                                                          | `95773e4`, `c974c2f`, `09d8b2c`, `605f884`, `74a5cba`, `448f1d0`, `9e79e69`, `bad3edd` | **COMPLETED** (`DB-01` + V1 Restore, `API-01`, `RBAC-02` Option A approved)                                   |
-| **Phase 4**     | Contact & Lead Management                                                              | `P4-01` Audit; `P4-02` Schemas/Validation/RBAC; `P4-03` Contacts & Assignable APIs; `P4-04` Leads APIs & `LEAD-01`; `P4-05` Contacts/Leads UI & Company Details Integration; `P4-06` Final Review & Docs Sync                                                          | `51317fe`, `175d862`, `6e8de38`                                                        | **COMPLETED** (`LEAD-01`, `DB-01`, `API-01`, `RBAC-02` enforced)                                              |
-| **Phase 5**     | Website Activity Tracking & Demo Website                                               | `P5-01` Audit; `P5-02` Activity/Enquiry/Index/Validation; `P5-03` Tracking & Activity APIs + Fenced Recovery; `P5-04` Demo Website & Isolated SDK (`TRACK-01`); `P5-04.6` Dark/Light Theme Toggle; `P5-05` Company Activity Timeline; `P5-06` Verification & Docs Sync | _(Phase 5 commits)_                                                                    | **COMPLETED** (Phase 0 Scoring Addendum: `pending_scoring` / `pointsAwarded: 0`; scoring deferred to Phase 6) |
-| **Phases 6–10** | Buying-Intent Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification | —                                                                                                                                                                                                                                                                      | —                                                                                      | **NOT STARTED**                                                                                               |
+| Phase           | Objective                                                       | Tasks & IDs                                                                                                                                                                                                                                                            | Key Commits                                                                            | Completion Status                                                                                                            |
+| :-------------- | :-------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------- |
+| **Phase 0**     | Requirements, architecture, DB, security, API, testing sign-off | PRD v1.1, TDD, Phase 0 Sign-off                                                                                                                                                                                                                                        | `8482721` (docs committed)                                                             | **COMPLETED** _(Section 17 `Proposed` items await explicit approval per phase)_                                              |
+| **Phase 1**     | Foundation & Infrastructure Setup                               | `P1-01` Root/Git/Lint/Docs; `P1-02` Server & Health; `P1-03` Client & Theme; `P1-04` Demo Website Shell; `P1-04.1` Zod/Vitest Security Fix; `P1-05` CI & Playwright; `P1-06` Live Atlas `/marketpulse` Verification                                                    | `8482721`, `a31f395`, `0a211cf`, `15de225`, `bf5fa33`, `5bffca2`, `4881646`, `97b12e6` | **COMPLETED** _(locally verified; hosted CI run unverified on private repo)_                                                 |
+| **Phase 2**     | Authentication & RBAC                                           | `P2-01` Models/Utils/CLI; `P2-02` Auth APIs/CSRF/RBAC/Audit; `P2-03` Frontend Auth/Router/Users UI; `P2-04` Audit Logs UI; `P2-05` Admin Password Reset                                                                                                                | `7917731`, `1fb49e2`                                                                   | **COMPLETED** (`SEC-01..03`, `RBAC-02` approved; live `TEST_MONGODB_URI` pending)                                            |
+| **Phase 3**     | Company Management                                              | `P3-01` Schema/Validation/Pagination; `P3-02` Company APIs/RBAC/OpenAPI; `P3-03` Backend Tests; `P3-04` Companies UI; `P3-05` RTL/E2E/Polish/Archived/Restore                                                                                                          | `95773e4`, `c974c2f`, `09d8b2c`, `605f884`, `74a5cba`, `448f1d0`, `9e79e69`, `bad3edd` | **COMPLETED** (`DB-01` + V1 Restore, `API-01`, `RBAC-02` Option A approved)                                                  |
+| **Phase 4**     | Contact & Lead Management                                       | `P4-01` Audit; `P4-02` Schemas/Validation/RBAC; `P4-03` Contacts & Assignable APIs; `P4-04` Leads APIs & `LEAD-01`; `P4-05` Contacts/Leads UI & Company Details Integration; `P4-06` Final Review & Docs Sync                                                          | `51317fe`, `175d862`, `6e8de38`                                                        | **COMPLETED** (`LEAD-01`, `DB-01`, `API-01`, `RBAC-02` enforced)                                                             |
+| **Phase 5**     | Website Activity Tracking & Demo Website                        | `P5-01` Audit; `P5-02` Activity/Enquiry/Index/Validation; `P5-03` Tracking & Activity APIs + Fenced Recovery; `P5-04` Demo Website & Isolated SDK (`TRACK-01`); `P5-04.6` Dark/Light Theme Toggle; `P5-05` Company Activity Timeline; `P5-06` Verification & Docs Sync | _(Phase 5 commits)_                                                                    | **COMPLETED** (Phase 0 Scoring Addendum: `pending_scoring` / `pointsAwarded: 0`; scoring deferred to Phase 6)                |
+| **Phase 6**     | Buying-Intent Scoring Engine                                    | `P6-01` Constants & Deterministic Engine; `P6-02` Tracking-to-Scoring Integration & Stale Recovery; `P6-03` Admin Recalculation & Bounded Per-Company Recovery APIs, UI & Docs                                                                                         | `bf504f2`, _(P6-03 uncommitted)_                                                       | **COMPLETED** (`SCORE-01`, Option A, `COMPANY_HIGH_INTENT_REACHED` audit deduplication; `Notifications` deferred to Phase 9) |
+| **Phases 7–10** | Campaigns, Analytics, Tasks/Notifications, Release Verification | —                                                                                                                                                                                                                                                                      | —                                                                                      | **NOT STARTED**                                                                                                              |
 
 ---
 
 ## F. Current Project State
 
-- **Current Phase:** **Phase 5 Complete** (`P5-01`–`P5-06` completed) -> Ready for Phase 6 (Buying-Intent Scoring Engine).
-- **Current / Latest Completed Task:** `P5-06` Final Phase 5 Verification, OpenAPI and Documentation Synchronization (completed 2026-12-08).
+- **Current Phase:** **Phase 6 Implemented (`P6-01`–`P6-03`; `P6-03` uncommitted)** -> Ready for `P6-03` commit and Phase 7 (Campaign Management).
+- **Current / Latest Completed Task:** `P6-03` Admin Recalculation API, Bounded Per-Company Recovery, Dashboard Controls & Documentation Synchronization (implemented and locally verified on 2026-12-14; uncommitted in working tree).
+- **Phase 6 Endpoints & UI Implemented:**
+  - `POST /api/v1/companies/:id/recalculate-intent` (Admin-only, CSRF-protected; chronological re-evaluation & reconciliation).
+  - `POST /api/v1/companies/:id/recover-scoring` (Admin-only, CSRF-protected; bounded `1..50` per-company recovery with fresh post-processing counts, sanitized errors, and `auditRecorded` observability).
+  - `CompanyDetailsPage.jsx`: Admin-only **Recalculate Score** (with `ConfirmDialog`) and **Recover Failed Activities** controls with loading, success, error, and timeline refresh states.
 - **Phase 5 Endpoints & UI Implemented:**
   - `POST /api/v1/tracking/events` (public, `validateOrigin`, `trackingRateLimiter`, `16KB` limit, idempotent `eventId`, persists `pointsAwarded: 0` & `processingStatus: "pending_scoring"`).
   - `POST /api/v1/tracking/enquiries` (public, strict existing-CRM-Contact matching, Atlas transactions + fenced `processingLockId` lease recovery, `Lead.sourceEventId` & `AuditLog.deduplicationKey` partial unique indexes; preserves unmatched/ambiguous enquiries with `companyId: null`).
   - `GET /api/v1/companies/:id/activities` (`RBAC-02`, `DB-01`, `API-01` pagination + `eventType` filter) integrated into `CompanyDetailsPage.jsx` via `CompanyActivityTimeline.jsx` (`AbortController` stale-response guard).
   - `demo-website/`: `react-router-dom` v7 (`Home`, `Product`, `Pricing`, `About`, `Contact`, finalized 3-page brochure PDF), `shadcn/ui` + Tailwind CSS v4 luxury-monochrome UI (`docs/DESIGN.md`), `TRACK-01` consent banner/withdrawal, isolated `src/tracking/*` SDK, visitor-safe Contact success UX (internal `eventId` preserved), and Light/Dark theme toggle (`useDemoTheme.js`).
-- **Latest Git Commit:** `9aba85c` (`docs(context): synchronize MARKETPULSE_CONTEXT.md with completed Phase 3 state`) on `main`.
+- **Latest Git Commit:** `bf504f2` (`phase 5 completed`) on `main` (`P6-03` changes are currently uncommitted in the working tree).
 - **Phase 4 Endpoints Implemented:**
   - `GET /api/v1/users/assignable` (Admin all active sales; Sales Manager active team)
   - `/api/v1/contacts`: `POST /`, `GET /`, `GET /:id`, `PATCH /:id`, `PATCH /:id/archive`, `PATCH /:id/restore`
@@ -128,16 +133,16 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
   5. `PATCH /api/v1/companies/:id/assign` (Assign; Admin/team Sales Manager)
   6. `PATCH /api/v1/companies/:id/archive` (Soft-archive via `archivedAt`; Admin/team Sales Manager)
   7. `PATCH /api/v1/companies/:id/restore` (Restore `archivedAt = null`; Admin/team Sales Manager)
-- **Latest Verified Local Checks (at `bad3edd`):**
-  - `npm run test:server`: **68 passed**, **4 skipped** (`p2-db-integration.test.js` [3] and `p3-db-integration.test.js` [1] skipped because `TEST_MONGODB_URI` is unset)
-  - `npm run test:client`: **31 passed** (`vitest v4.1.12`, 5 files)
-  - `npm run test:e2e`: **6 passed** (Playwright Chromium: `companies.spec.js`, `dashboard.spec.js`, `demo-website.spec.js`)
+- **Latest Verified Local Checks (2026-12-14, uncommitted `P6-03` on `HEAD` `bf504f2`):**
+  - `npm run test:server`: **125 passed, 5 skipped** across 17 files (`14` passed, `3` skipped: `p2-db-integration.test.js` [3], `p3-db-integration.test.js` [1], `p6-db-integration.test.js` [1] skipped because `TEST_MONGODB_URI` is unset)
+  - `npm run test:client`: **42 passed** (`vitest`, 8 files)
+  - `npm test --workspace=demo-website`: **13 passed** (`vitest`, 3 files)
+  - `CI=1 npm run test:e2e`: **9 passed, 0 failed, 0 skipped** (Playwright Chromium: `companies.spec.js`, `contacts-leads.spec.js`, `dashboard.spec.js`, `demo-website.spec.js`)
   - `npm run build:client` & `npm run build:demo`: **Both passed**
   - `npm run lint` & `npm run format:check`: **Both passed**
 - **Remaining Deferred Items:**
-  1. Four real MongoDB integration tests (`p2-db-integration.test.js`, `p3-db-integration.test.js`) awaiting isolated `TEST_MONGODB_URI`.
+  1. Five real MongoDB integration tests (`p2-db-integration.test.js` [3], `p3-db-integration.test.js` [1], `p6-db-integration.test.js` [1]) awaiting isolated `TEST_MONGODB_URI`.
   2. Marketing Manager positive campaign-scoped `200` company tests awaiting Phase 7 (`CampaignAccount`).
-  3. Optional Sales Manager `GET /api/v1/companies/assignable-users` dropdown (currently uses ObjectId input fallback).
 - **CI Status:** Local CI sequence passed; **hosted GitHub Actions run could not be verified from this environment** (private repo returned HTTP `404` to unauthenticated GitHub API; `gh` CLI not installed — check `https://github.com/Aditya9425/MarketPulse/actions` directly).
 - **Database Connectivity Status:** **Verified live** under `/usr/local/bin/node` (`v24.23.0`) on `PORT=5001` against `marketpulse-cluster.ndaxzc3.mongodb.net`, database `marketpulse` (`GET /api/v1/health` returned HTTP `200`, `database: "connected"`).
 
@@ -171,7 +176,7 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
   - Dashboard (`5173`): `npm run dev --workspace=client`
   - Demo Website (`5174`): `npm run dev --workspace=demo-website`
 - **Environment Variable Names (see `.env.example`; NEVER store values in docs/Git):**
-  - Backend: `NODE_ENV`, `PORT`, `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `ACCESS_TOKEN_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_IN`, `CLIENT_URL`, `DEMO_WEBSITE_URL`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `LOG_LEVEL`
+  - Backend: `NODE_ENV`, `PORT`, `MONGODB_URI`, `TEST_MONGODB_URI` _(optional isolated test database URI)_, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_ISSUER`, `JWT_AUDIENCE`, `ACCESS_TOKEN_EXPIRES_IN`, `REFRESH_TOKEN_EXPIRES_IN`, `BCRYPT_SALT_ROUNDS`, `INVITATION_EXPIRES_HOURS`, `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD`, `ADMIN_BOOTSTRAP_FIRST_NAME`, `ADMIN_BOOTSTRAP_LAST_NAME`, `CLIENT_URL`, `DEMO_WEBSITE_URL`, `COOKIE_SECURE`, `COOKIE_SAME_SITE`, `LOG_LEVEL`
   - Frontend (public only): `VITE_API_URL`, `VITE_SOCKET_URL`
 - **Verified Environment Pitfalls & Solutions:**
   1. **macOS Port `5000` Conflict:** macOS AirPlay Receiver (`ControlCenter`) occupies port `5000` and returns `403`. Use `PORT=5001` in `.env` locally.
@@ -183,41 +188,38 @@ Monorepo using npm workspaces (`"type": "module"` ESM everywhere; **no TypeScrip
 
 ## I. Testing and Quality Assurance Summary
 
-| Check          | Command                                      | Last Verified Result          | Scope / Notes                                                                   |
-| :------------- | :------------------------------------------- | :---------------------------- | :------------------------------------------------------------------------------ |
-| Backend Tests  | `npm run test:server`                        | **16/16 passed**              | `health.test.js` (mocked DB ping & unit checks; no live Atlas in unit tests)    |
-| Frontend Tests | `npm run test:client`                        | **8/8 passed**                | `ThemeProvider.test.jsx` (4), `api.test.js` (4)                                 |
-| E2E Tests      | `npm run test:e2e`                           | **3/3 passed**                | Chromium (`dashboard.spec.js`, `demo-website.spec.js`)                          |
-| Builds         | `npm run build:client`, `npm run build:demo` | **Passed**                    | Vite production bundles (`dist/`)                                               |
-| Lint & Format  | `npm run lint`, `npm run format:check`       | **Passed**                    | ESLint 9 + Prettier                                                             |
-| Security Audit | `npm audit`                                  | **0 vulnerabilities**         | 371 packages audited                                                            |
-| Hosted CI      | `.github/workflows/ci.yml`                   | **Unverified from agent env** | Pushed to `origin/main`; private repo returns HTTP `404` to unauthenticated API |
+| Check              | Command                                      | Last Verified Result              | Scope / Notes                                                                                                                                                                      |
+| :----------------- | :------------------------------------------- | :-------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend Tests      | `npm run test:server`                        | **125 passed, 5 skipped**         | 17 files (`14` passed, `3` skipped: `p2-db-integration.test.js` [3], `p3-db-integration.test.js` [1], `p6-db-integration.test.js` [1] skipped because `TEST_MONGODB_URI` is unset) |
+| Frontend Tests     | `npm run test:client`                        | **42 passed**                     | 8 files (`vitest`)                                                                                                                                                                 |
+| Demo Website Tests | `npm test --workspace=demo-website`          | **13 passed**                     | 3 files (`vitest`)                                                                                                                                                                 |
+| E2E Tests          | `CI=1 npm run test:e2e`                      | **9 passed, 0 failed, 0 skipped** | Chromium (`companies.spec.js`, `contacts-leads.spec.js`, `dashboard.spec.js`, `demo-website.spec.js`)                                                                              |
+| Builds             | `npm run build:client`, `npm run build:demo` | **Passed**                        | Vite production bundles (`dist/`)                                                                                                                                                  |
+| Lint & Format      | `npm run lint`, `npm run format:check`       | **Passed**                        | ESLint 9 + Prettier                                                                                                                                                                |
+| Hosted CI          | `.github/workflows/ci.yml`                   | **Unverified from agent env**     | Pushed to `origin/main`; private repo returns HTTP `404` to unauthenticated API                                                                                                    |
 
 ---
 
 ## J. Known Issues and Technical Debt
 
-| Issue                                                  | Severity | Impact                                                  | Phase / Task | Proposed Resolution                                                                          | Status       |
-| :----------------------------------------------------- | :------- | :------------------------------------------------------ | :----------- | :------------------------------------------------------------------------------------------- | :----------- |
-| Hosted GitHub Actions run unverified                   | Medium   | Cannot confirm remote Ubuntu runner pass from agent env | `P1-05`      | Check `https://github.com/Aditya9425/MarketPulse/actions` in browser (or configure `gh` CLI) | **Open**     |
-| Transient Atlas `SSL alert number 80` on first connect | Low      | Occasional initial Atlas M0 handshake reset             | `P1-06`      | Retry / ensure Node 24 LTS; monitor during Phase 2                                           | **Observed** |
-| Playwright only runs Chromium                          | Low      | Firefox/WebKit not yet in CI                            | `P1-05`      | Expand `playwright.config.js` before release (Phase 10)                                      | **Deferred** |
-| Phase 0 Section 17 `Proposed` decisions unapproved     | High     | Blocks Phase 2 implementation                           | Phase 0 / 2  | User sign-off on `SEC-01`..`SEC-03`, `RBAC-02`                                               | **Blocked**  |
+| Issue                                                  | Severity | Impact                                                  | Phase / Task   | Proposed Resolution                                                                          | Status       |
+| :----------------------------------------------------- | :------- | :------------------------------------------------------ | :------------- | :------------------------------------------------------------------------------------------- | :----------- |
+| Hosted GitHub Actions run unverified                   | Medium   | Cannot confirm remote Ubuntu runner pass from agent env | `P1-05`        | Check `https://github.com/Aditya9425/MarketPulse/actions` in browser (or configure `gh` CLI) | **Open**     |
+| Transient Atlas `SSL alert number 80` on first connect | Low      | Occasional initial Atlas M0 handshake reset             | `P1-06`        | Retry / ensure Node 24 LTS; monitor across phases                                            | **Observed** |
+| Playwright only runs Chromium                          | Low      | Firefox/WebKit not yet in CI                            | `P1-05`        | Expand `playwright.config.js` before release (Phase 10)                                      | **Deferred** |
+| `TEST_MONGODB_URI` unset locally                       | Medium   | 5 real-DB replica-set integration tests skipped         | `P2`/`P3`/`P6` | Provide isolated `TEST_MONGODB_URI` to run `p2`/`p3`/`p6-db-integration.test.js`             | **Open**     |
+| Marketing Manager campaign-scoped company tests        | Low      | Positive `200` campaign-scoped tests deferred           | Phase 7        | Add tests once `CampaignAccount` model/module is implemented in Phase 7                      | **Deferred** |
 
 ---
 
 ## K. Next Actions (Execution Order)
 
-1. **Pre-Phase 2 Housekeeping (Remaining):**
-   - Confirm `.github/workflows/ci.yml` passes on GitHub (`https://github.com/Aditya9425/MarketPulse/actions`).
-   - Obtain user approval on Phase 0 Section 17 auth/RBAC decisions (`SEC-01`, `SEC-02`, `SEC-03`, `RBAC-02`).
-2. **Task `P2-01`: Auth & RBAC Specification & Models** _(Dependencies: `P1-06` + `SEC-01..03`, `RBAC-02` approval)_
-   - Expected files: `server/src/constants/roles.js`, `server/src/modules/users/user.model.js`, `server/src/modules/auth/refreshToken.model.js`, `auditLog.model.js`, `docs/DATABASE_DESIGN.md`.
-   - Acceptance criteria: Schemas, unique `email` index, bcrypt hashing, and role enums verified by unit/integration tests.
-3. **Task `P2-02`: Authentication Endpoints & Middleware** _(Dependencies: `P2-01`)_
-   - Expected files: `server/src/modules/auth/*`, `server/src/middleware/{authenticate,authorize,validate}.js`, `csrf` protection, Supertest auth/rotation/reuse tests.
-4. **Task `P2-03`: Frontend Auth Flow & Protected Routes** _(Dependencies: `P2-02`)_
-   - Expected files: `client/src/app/router.jsx`, `client/src/app/providers/AuthProvider.jsx`, `client/src/modules/auth/*`, `client/src/modules/users/*`, Vitest + Playwright auth E2E tests.
+1. **P6-03 Final Review and Commit:**
+   - Review the 15 uncommitted `P6-03` files (`git status --short`), stage, and commit `P6-03` to `main`.
+2. **Optional Isolated MongoDB Replica-Set Verification:**
+   - Configure an isolated `TEST_MONGODB_URI` and run `npm run test:server` to verify `p2-db-integration.test.js`, `p3-db-integration.test.js`, and `p6-db-integration.test.js`.
+3. **Phase 7 — Campaign Management:**
+   - Implement `Campaign` and `CampaignAccount` modules per the approved PRD, TDD, and Phase 0 Sign-off (`CAMP-01`), including Marketing Manager campaign-scoped verification.
 
 ---
 

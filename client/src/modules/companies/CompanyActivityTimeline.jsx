@@ -40,7 +40,7 @@ const STATUS_LABELS = Object.freeze({
 
 const DEFAULT_META = { page: 1, limit: 10, total: 0, totalPages: 1 };
 
-export function CompanyActivityTimeline({ companyId, isArchived = false }) {
+export function CompanyActivityTimeline({ companyId, isArchived = false, refreshKey = 0 }) {
   const [activities, setActivities] = useState([]);
   const [meta, setMeta] = useState(DEFAULT_META);
   const [page, setPage] = useState(1);
@@ -95,7 +95,7 @@ export function CompanyActivityTimeline({ companyId, isArchived = false }) {
         setLoading(false);
       }
     }
-  }, [companyId, isArchived, page, eventType]);
+  }, [companyId, isArchived, page, eventType, refreshKey]);
 
   useEffect(() => {
     fetchActivities();

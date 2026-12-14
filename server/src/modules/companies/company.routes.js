@@ -12,6 +12,7 @@ import {
   createCompanySchema,
   getCompanyByIdQuerySchema,
   listCompaniesQuerySchema,
+  recoverCompanyScoringSchema,
   updateCompanySchema
 } from "./company.validation.js";
 
@@ -82,6 +83,23 @@ router.patch(
   csrfProtection,
   validateObjectIdParam("id"),
   companyController.restoreCompany
+);
+
+router.post(
+  "/:id/recalculate-intent",
+  authorize(ROLES.ADMIN),
+  csrfProtection,
+  validateObjectIdParam("id"),
+  companyController.recalculateCompanyIntent
+);
+
+router.post(
+  "/:id/recover-scoring",
+  authorize(ROLES.ADMIN),
+  csrfProtection,
+  validateObjectIdParam("id"),
+  validate(recoverCompanyScoringSchema),
+  companyController.recoverCompanyScoring
 );
 
 export default router;

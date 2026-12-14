@@ -825,6 +825,65 @@ paths:
           description: Payload exceeds 16KB maximum size
         "429":
           description: Tracking rate limit exceeded
+
+  /companies/{id}/recalculate-intent:
+    post:
+      summary: Recalculate company buying-intent score (Admin only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Company intent score recalculated chronologically
+        "400":
+          description: Invalid company ObjectId
+        "401":
+          description: Authentication required
+        "403":
+          description: Admin permission or CSRF validation failed
+        "404":
+          description: Company not found or archived
+
+  /companies/{id}/recover-scoring:
+    post:
+      summary: Bounded per-company recovery for pending_scoring and scoring_failed activities (Admin only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 25
+      responses:
+        "200":
+          description: Bounded recovery batch completed with accurate post-processing remaining counts and sanitized error summaries
+        "400":
+          description: Invalid company ObjectId or validation error
+        "401":
+          description: Authentication required
+        "403":
+          description: Admin permission or CSRF validation failed
+        "404":
+          description: Company not found or archived
   /tracking/enquiries:
     post:
       summary: Submit website contact enquiry (public, Origin-allowlisted, 16KB max, 60 req/min/IP)
@@ -898,3 +957,62 @@ paths:
           description: Payload exceeds 16KB maximum size
         "429":
           description: Tracking rate limit exceeded
+
+  /companies/{id}/recalculate-intent:
+    post:
+      summary: Recalculate company buying-intent score (Admin only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Company intent score recalculated chronologically
+        "400":
+          description: Invalid company ObjectId
+        "401":
+          description: Authentication required
+        "403":
+          description: Admin permission or CSRF validation failed
+        "404":
+          description: Company not found or archived
+
+  /companies/{id}/recover-scoring:
+    post:
+      summary: Bounded per-company recovery for pending_scoring and scoring_failed activities (Admin only)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                  default: 25
+      responses:
+        "200":
+          description: Bounded recovery batch completed with accurate post-processing remaining counts and sanitized error summaries
+        "400":
+          description: Invalid company ObjectId or validation error
+        "401":
+          description: Authentication required
+        "403":
+          description: Admin permission or CSRF validation failed
+        "404":
+          description: Company not found or archived

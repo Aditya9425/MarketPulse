@@ -9,6 +9,7 @@ import {
 } from "../../constants/activity.js";
 import { classifyIntentScore, INTENT_CLASSIFICATIONS } from "../../constants/company.js";
 import { ROLES } from "../../constants/roles.js";
+import logger from "../../config/logger.js";
 import ApiError from "../../utils/ApiError.js";
 import Activity from "../activities/activity.model.js";
 import { recordAuditLog } from "../audit/audit.service.js";
@@ -16,6 +17,8 @@ import Company from "../companies/company.model.js";
 
 const QUALIFYING_REPEAT_PRIOR_EVENT_SET = new Set(QUALIFYING_REPEAT_PRIOR_EVENT_TYPES);
 const MAX_TRANSIENT_TX_RETRIES = 3;
+export const DEFAULT_RECOVERY_BATCH_LIMIT = 25;
+export const MAX_RECOVERY_BATCH_LIMIT = 50;
 
 function isTransientTransactionError(error) {
   if (!error) return false;
@@ -641,5 +644,197 @@ export async function recalculateCompanyIntentScore({ companyId, actor, req = nu
     activitiesEvaluated: activities.length,
     activitiesUpdated: updatedActivitiesCount,
     transitionedToHighIntent
+  };
+}
+
+/**
+ * Bounded Admin-only per-company recovery for pending_scoring and scoring_failed activities.
+ * Reuses scoreActivityById atomically and never exposes raw DB errors in API responses.
+ */
+export async function recoverCompanyFailedActivities({
+  companyId,
+  actor,
+  limit = DEFAULT_RECOVERY_BATCH_LIMIT,
+  req = null
+}) {
+  if (!actor || actor.role !== ROLES.ADMIN) {
+    throw new ApiError(
+      403,
+      "PERMISSION_DENIED",
+      "Only Administrators can recover company activity scoring"
+    );
+  }
+
+  const parsedLimit = Number(limit);
+  const batchLimit = Number.isInteger(parsedLimit)
+    ? Math.min(MAX_RECOVERY_BATCH_LIMIT, Math.max(1, parsedLimit))
+    : DEFAULT_RECOVERY_BATCH_LIMIT;
+
+  const company = await Company.findOne({ _id: companyId, archivedAt: null })
+    .select("_id name intentScore intentClassification archivedAt")
+    .lean();
+
+  if (!company) {
+    throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
+  }
+
+  const eligibleFilter = {
+    companyId: company._id,
+    processingStatus: {
+      $in: [
+        ACTIVITY_PROCESSING_STATUSES.PENDING_SCORING,
+        ACTIVITY_PROCESSING_STATUSES.SCORING_FAILED
+      ]
+    }
+  };
+
+  const [eligibleFound, candidates] = await Promise.all([
+    Activity.countDocuments(eligibleFilter),
+    Activity.find(eligibleFilter)
+      .select("_id eventId")
+      .sort({ occurredAt: 1, createdAt: 1, eventId: 1 })
+      .limit(batchLimit)
+      .lean()
+  ]);
+
+  const processedEventIds = [];
+  const skippedActivities = [];
+  const failedActivities = [];
+  let latestCompany = {
+    intentScore: company.intentScore,
+    intentClassification: company.intentClassification
+  };
+
+  for (const candidate of candidates) {
+    try {
+      const result = await scoreActivityById(candidate._id, {
+        req,
+        actorId: actor._id,
+        reconcileIfScored: true
+      });
+
+      if (!result) {
+        skippedActivities.push({
+          eventId: candidate.eventId,
+          reason: "not_found",
+          reconciledCompanyScore: false
+        });
+        continue;
+      }
+
+      if (result.alreadyScored) {
+        skippedActivities.push({
+          eventId: candidate.eventId,
+          reason: "already_scored_or_concurrently_claimed",
+          reconciledCompanyScore: Boolean(result.reconciledCompanyScore)
+        });
+        if (result.company) {
+          latestCompany = {
+            intentScore: result.company.intentScore,
+            intentClassification: result.company.intentClassification
+          };
+        }
+        continue;
+      }
+
+      if (!result.company) {
+        skippedActivities.push({
+          eventId: candidate.eventId,
+          reason: "no_longer_eligible",
+          reconciledCompanyScore: false
+        });
+        continue;
+      }
+
+      processedEventIds.push(candidate.eventId);
+      latestCompany = {
+        intentScore: result.company.intentScore,
+        intentClassification: result.company.intentClassification
+      };
+    } catch (error) {
+      logger.error(
+        {
+          err: error?.message,
+          stack: error?.stack,
+          companyId: String(company._id),
+          activityId: String(candidate._id),
+          eventId: candidate.eventId,
+          actorId: String(actor._id),
+          requestId: req?.id
+        },
+        "Failed to recover company activity scoring"
+      );
+      failedActivities.push({
+        activityId: String(candidate._id),
+        eventId: candidate.eventId,
+        errorCode: "SCORING_PROCESSING_ERROR",
+        message: "Activity scoring failed and remains recoverable"
+      });
+    }
+  }
+
+  const [remainingEligibleCount, refreshedCompany] = await Promise.all([
+    Activity.countDocuments(eligibleFilter),
+    Company.findOne({ _id: company._id, archivedAt: null })
+      .select("intentScore intentClassification")
+      .lean()
+  ]);
+
+  const finalScore = refreshedCompany?.intentScore ?? latestCompany.intentScore;
+  const finalClassification =
+    refreshedCompany?.intentClassification ?? latestCompany.intentClassification;
+
+  const auditEntry = await recordAuditLog({
+    actorId: actor._id,
+    action: "COMPANY_SCORING_RECOVERED",
+    entityType: "Company",
+    entityId: company._id,
+    before: {
+      intentScore: company.intentScore,
+      intentClassification: company.intentClassification
+    },
+    after: {
+      intentScore: finalScore,
+      intentClassification: finalClassification,
+      batchLimit,
+      eligibleFound,
+      selectedCount: candidates.length,
+      processedCount: processedEventIds.length,
+      skippedCount: skippedActivities.length,
+      failedCount: failedActivities.length,
+      remainingEligibleCount
+    },
+    req,
+    throwOnError: false
+  });
+
+  const auditRecorded = Boolean(auditEntry);
+  if (!auditRecorded) {
+    logger.error(
+      {
+        companyId: String(company._id),
+        actorId: String(actor._id),
+        requestId: req?.id
+      },
+      "Failed to record COMPANY_SCORING_RECOVERED audit log"
+    );
+  }
+
+  return {
+    companyId: String(company._id),
+    companyIntentScore: finalScore,
+    companyIntentClassification: finalClassification,
+    batchLimit,
+    eligibleFound,
+    selectedCount: candidates.length,
+    processedCount: processedEventIds.length,
+    skippedCount: skippedActivities.length,
+    failedCount: failedActivities.length,
+    remainingEligibleCount,
+    hasMore: remainingEligibleCount > 0,
+    auditRecorded,
+    processedEventIds,
+    skippedActivities,
+    failedActivities
   };
 }
