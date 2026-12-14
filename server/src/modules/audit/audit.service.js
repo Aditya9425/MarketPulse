@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import AuditLog from "./auditLog.model.js";
 import logger from "../../config/logger.js";
 
@@ -13,25 +14,80 @@ const SENSITIVE_KEYS = new Set([
   "secret"
 ]);
 
-function sanitizeAuditPayload(value) {
+function isObjectId(value) {
+  return (
+    value instanceof mongoose.Types.ObjectId ||
+    value?._bsontype === "ObjectId" ||
+    (typeof value?.toHexString === "function" && value?.id !== undefined)
+  );
+}
+
+export function sanitizeAuditPayload(value, ancestors = new WeakSet()) {
   if (value === null || value === undefined) {
     return null;
   }
-  if (Array.isArray(value)) {
-    return value.map((item) => sanitizeAuditPayload(item));
+
+  if (typeof value !== "object") {
+    return value;
   }
-  if (typeof value === "object" && !(value instanceof Date)) {
-    const clean = {};
-    for (const [key, val] of Object.entries(value)) {
-      if (SENSITIVE_KEYS.has(key)) {
-        clean[key] = "[REDACTED]";
-      } else {
-        clean[key] = sanitizeAuditPayload(val);
+
+  if (value instanceof Date) {
+    return value;
+  }
+
+  if (isObjectId(value)) {
+    return String(value);
+  }
+
+  if (Buffer.isBuffer(value)) {
+    return `[Buffer(${value.length} bytes)]`;
+  }
+
+  if (ancestors.has(value)) {
+    return "[Circular]";
+  }
+
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      return value.map((item) => sanitizeAuditPayload(item, ancestors));
+    }
+
+    const plain =
+      typeof value.toObject === "function"
+        ? value.toObject({ depopulate: true, getters: false, virtuals: false })
+        : value;
+
+    if (plain === null || plain === undefined || typeof plain !== "object") {
+      return plain ?? null;
+    }
+
+    if (plain !== value && ancestors.has(plain)) {
+      return "[Circular]";
+    }
+
+    if (plain !== value) {
+      ancestors.add(plain);
+    }
+
+    try {
+      const clean = {};
+      for (const [key, val] of Object.entries(plain)) {
+        if (SENSITIVE_KEYS.has(key)) {
+          clean[key] = "[REDACTED]";
+        } else {
+          clean[key] = sanitizeAuditPayload(val, ancestors);
+        }
+      }
+      return clean;
+    } finally {
+      if (plain !== value) {
+        ancestors.delete(plain);
       }
     }
-    return clean;
+  } finally {
+    ancestors.delete(value);
   }
-  return value;
 }
 
 /**
@@ -50,23 +106,23 @@ export async function recordAuditLog({
   deduplicationKey = undefined,
   throwOnError = false
 }) {
-  const payload = {
-    actorId,
-    action,
-    entityType,
-    entityId,
-    before: sanitizeAuditPayload(before),
-    after: sanitizeAuditPayload(after),
-    timestamp: new Date(),
-    requestId: req?.id || "unknown",
-    ipAddress: req?.ip || "",
-    userAgent: req?.get?.("user-agent")?.slice(0, 512) || "",
-    ...(typeof deduplicationKey === "string" && deduplicationKey.trim()
-      ? { deduplicationKey: deduplicationKey.trim() }
-      : {})
-  };
-
   try {
+    const payload = {
+      actorId,
+      action,
+      entityType,
+      entityId,
+      before: sanitizeAuditPayload(before),
+      after: sanitizeAuditPayload(after),
+      timestamp: new Date(),
+      requestId: req?.id || "unknown",
+      ipAddress: req?.ip || "",
+      userAgent: req?.get?.("user-agent")?.slice(0, 512) || "",
+      ...(typeof deduplicationKey === "string" && deduplicationKey.trim()
+        ? { deduplicationKey: deduplicationKey.trim() }
+        : {})
+    };
+
     if (session) {
       const [created] = await AuditLog.create([payload], { session });
       return created;
@@ -83,7 +139,7 @@ export async function recordAuditLog({
       throw error;
     }
 
-    if (error?.code === 11000 && payload.deduplicationKey) {
+    if (error?.code === 11000 && typeof deduplicationKey === "string" && deduplicationKey.trim()) {
       return null;
     }
 

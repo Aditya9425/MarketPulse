@@ -29,7 +29,13 @@ function companySnapshot(company) {
     name: company.name,
     website: company.website,
     industry: company.industry,
-    location: company.location,
+    location: company.location
+      ? {
+          city: company.location.city ?? "",
+          state: company.location.state ?? "",
+          country: company.location.country ?? ""
+        }
+      : { city: "", state: "", country: "" },
     employeeCount: company.employeeCount,
     annualRevenue: company.annualRevenue,
     companySize: company.companySize,
