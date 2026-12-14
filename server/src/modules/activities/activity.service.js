@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { getCampaignScopedCompanyIds } from "../../services/authorization/campaignScope.service.js";
 import { ROLES } from "../../constants/roles.js";
 import {
   assertAuthorized,
@@ -9,15 +9,6 @@ import ApiError from "../../utils/ApiError.js";
 import { buildPaginationMeta, parsePagination } from "../../utils/pagination.js";
 import Company from "../companies/company.model.js";
 import Activity from "./activity.model.js";
-
-async function getCampaignScopedCompanyIds() {
-  const CampaignAccount = mongoose.models.CampaignAccount;
-  if (!CampaignAccount) {
-    return [];
-  }
-  const rows = await CampaignAccount.find({}).select("companyId").lean();
-  return [...new Set(rows.map((row) => String(row.companyId)))];
-}
 
 /**
  * List paginated website activities for a specific active company under RBAC-02.

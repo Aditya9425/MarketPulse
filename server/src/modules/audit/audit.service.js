@@ -131,7 +131,7 @@ export async function recordAuditLog({
   } catch (error) {
     // Inside an active transaction, never swallow 11000 or write errors because
     // MongoDB may have aborted the transaction on the server.
-    if (throwOnError || session) {
+    if (session) {
       logger.error(
         { err: error.message, action, entityType, requestId: req?.id },
         "Failed to persist transactional audit log"
@@ -139,8 +139,17 @@ export async function recordAuditLog({
       throw error;
     }
 
+    // Duplicate deduplicationKey events are idempotent no-ops even when throwOnError is true.
     if (error?.code === 11000 && typeof deduplicationKey === "string" && deduplicationKey.trim()) {
       return null;
+    }
+
+    if (throwOnError) {
+      logger.error(
+        { err: error.message, action, entityType, requestId: req?.id },
+        "Failed to persist audit log"
+      );
+      throw error;
     }
 
     logger.error(

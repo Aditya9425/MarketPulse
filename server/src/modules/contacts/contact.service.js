@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { getCampaignScopedCompanyIds } from "../../services/authorization/campaignScope.service.js";
 import { CAPABILITIES, getRoleScope, ROLES, SCOPES } from "../../constants/roles.js";
 import {
   assertAuthorized,
@@ -27,19 +27,6 @@ function contactSnapshot(contact) {
     companyId: contact.companyId ? String(contact.companyId._id || contact.companyId) : null,
     archivedAt: contact.archivedAt
   };
-}
-
-/**
- * Resolve campaign-scoped company IDs for a Marketing Manager.
- * Returns an empty array until Phase 7 introduces CampaignAccount.
- */
-async function getCampaignScopedCompanyIds() {
-  const CampaignAccount = mongoose.models.CampaignAccount;
-  if (!CampaignAccount) {
-    return [];
-  }
-  const rows = await CampaignAccount.find({}).select("companyId").lean();
-  return [...new Set(rows.map((row) => String(row.companyId)))];
 }
 
 function populateContactQuery(query) {

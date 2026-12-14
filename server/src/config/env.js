@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { DEFAULT_BUSINESS_TIMEZONE, isValidIanaTimeZone } from "../utils/timezone.js";
 
 const rootEnvPath = path.resolve(import.meta.dirname, "../../../.env");
 if (process.env.NODE_ENV !== "test" && fs.existsSync(rootEnvPath)) {
@@ -30,6 +31,14 @@ const envSchema = z
       .default("false")
       .transform((value) => value === "true"),
     COOKIE_SAME_SITE: z.enum(["strict", "lax", "none"]).default("lax"),
+    BUSINESS_TIMEZONE: z
+      .string()
+      .trim()
+      .min(1)
+      .default(DEFAULT_BUSINESS_TIMEZONE)
+      .refine((value) => isValidIanaTimeZone(value), {
+        message: "BUSINESS_TIMEZONE must be a valid IANA timezone"
+      }),
     LOG_LEVEL: z
       .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
       .default("info"),

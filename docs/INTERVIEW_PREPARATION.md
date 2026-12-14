@@ -1573,3 +1573,15 @@ MarketPulse needed to capture real visitor engagement from its designated jewell
    - **A:** `recover-scoring` is for operational catch-up on `pending_scoring` or `scoring_failed` activities in bounded batches (`1..50`), reusing `scoreActivityById` without touching already-`scored` records. `recalculate-intent` is for full chronological reconciliation of a company's score from its activity history if drift or out-of-order ingestion occurred.
 5. **Q: Why did Phase 6 defer `Notifications` and Socket.IO to Phase 9 instead of adding them immediately?**
    - **A:** In the approved roadmap, `Notification` schemas, user preference/read state, and authenticated Socket.IO `user:<userId>` rooms belong to Phase 9. Phase 6 records the deduplicated `COMPANY_HIGH_INTENT_REACHED` `AuditLog` event as the durable transition signal without introducing unapproved Phase 9 infrastructure early.
+
+---
+
+## Task P7-01: Campaign Foundation (`2026-12-14`)
+
+### 1. Core Design & Business Rules
+
+- **Models & Approved Boundaries (`campaign.model.js`, `campaignAccount.model.js`):** `Campaign` uses Title Case statuses (`Draft`, `Active`, `Completed`), `archivedAt: Date | null`, and optional positive-integer `targetCompanyCount` (`CAMP-01`). `CampaignAccount` stores `{ campaignId, companyId, targetedAt, addedBy }` with a unique compound index `{ campaignId: 1, companyId: 1 }` and omits any unapproved `status` field.
+- **Business Timezone Conversion (`server/src/utils/timezone.js`, `env.js`):** `BUSINESS_TIMEZONE` defaults to `Asia/Kolkata` and is validated via `Intl.DateTimeFormat`. `getBusinessDayStartUtc` and `getBusinessDayEndExclusiveUtc` convert calendar boundaries in the business timezone into exact UTC `Date` instants (including DST refinement) for `ANA-02` inclusive-start / exclusive-end attribution windows.
+- **Partial-Update Date Validation (`validateEffectiveCampaignDates`):** Evaluates effective `startDate` and `endDate` against existing persisted dates during `PATCH` updates so an update cannot set `endDate < startDate` by omitting the unchanged boundary.
+- **Centralized Campaign Scoping (`campaignScope.service.js`):** Replaces duplicated local helpers across `company.service.js`, `contact.service.js`, and `activity.service.js` with a single `getCampaignScopedCompanyIds()` that filters for `Campaign.archivedAt === null` while preserving historical `CampaignAccount` rows.
+- **Idempotent Audit Deduplication (`audit.service.js`):** Non-transactional `E11000` errors with a `deduplicationKey` return `null` idempotently even when `throwOnError: true`, whereas other DB errors are rethrown and transactional `11000` errors still abort/throw.

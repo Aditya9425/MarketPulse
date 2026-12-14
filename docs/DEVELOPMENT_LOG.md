@@ -340,3 +340,18 @@
 - **Outstanding Verification Limitations:**
   - Five real-MongoDB replica-set integration tests (`p2-db-integration.test.js` [3], `p3-db-integration.test.js` [1], `p6-db-integration.test.js` [1]) remain **UNVERIFIED** locally and were skipped because `TEST_MONGODB_URI` is unset and no local `mongod`/Docker/isolated test replica-set infrastructure is available.
   - Atomic scoring concurrency and failure-recovery paths were verified using mocked tests (`p6-02-tracking-scoring.test.js`, `p6-03-scoring-admin-api.test.js`); real MongoDB replica-set contention testing remains **UNVERIFIED**.
+
+## Phase 7: Marketing Campaign Management
+
+### [2026-12-14] Task P7-01: Campaign Foundation (Constants, Schemas, Indexes, Validation, Timezone & Shared Scoping)
+
+- **Status:** Completed (awaiting `P7-02` approval)
+- **Approved Decisions:** `CAMP-01` (optional positive-integer `targetCompanyCount` + one-time `CAMPAIGN_TARGET_REACHED` `AuditLog` deduplication; persistent `Notifications` & Socket.IO remain Phase 9), `ANA-02` (association-based attribution from `CampaignAccount.targetedAt` to exclusive business-timezone end boundary, multi-campaign attribution, lead-cohort conversion rate), Title Case `Campaign` statuses (`Draft`, `Active`, `Completed`), `Admin` + `Marketing Manager` archive/restore permissions (`archivedAt`), and `includeArchived=true` as the single archival query parameter.
+- **Summary:**
+  - Added `server/src/constants/campaign.js` (`CAMPAIGN_STATUSES`, `CAMPAIGN_SORT_FIELDS`, `CAMPAIGN_SORT_ORDERS`) without any unapproved `CampaignAccount.status`.
+  - Created `server/src/modules/campaigns/{campaign.model.js, campaignAccount.model.js, campaign.validation.js}` with `archivedAt`, `targetCompanyCount`, unique compound `{ campaignId: 1, companyId: 1 }` index, `includeArchived` query parameter, `.strict()` Zod schemas, and `validateEffectiveCampaignDates()` for partial updates.
+  - Added `server/src/utils/timezone.js` (`isValidIanaTimeZone`, `getBusinessDayStartUtc`, `getBusinessDayEndExclusiveUtc`, `getCampaignAttributionBoundsUtc`) and validated `BUSINESS_TIMEZONE` (default `Asia/Kolkata`) in `server/src/config/env.js` and `.env.example`.
+  - Centralized `getCampaignScopedCompanyIds()` in `server/src/services/authorization/campaignScope.service.js` (excluding archived campaigns while preserving historical `CampaignAccount` records) and refactored `company.service.js`, `contact.service.js`, and `activity.service.js` to use it.
+  - Added `canManageCampaigns`, `canArchiveCampaign`, and `canManageCampaignAudience` to `server/src/services/authorization/ownership.service.js`.
+  - Updated `recordAuditLog()` in `server/src/modules/audit/audit.service.js` so non-transactional `E11000` duplicate `deduplicationKey` errors are handled idempotently even when `throwOnError: true`, while all other persistence failures are surfaced.
+  - Added unit tests in `server/tests/unit/p7-01-campaign-foundation.test.js` and updated `docs/DATABASE_DESIGN.md`, `docs/MARKETPULSE_CONTEXT.md`, `docs/DEVELOPMENT_LOG.md`, and `docs/INTERVIEW_PREPARATION.md`.

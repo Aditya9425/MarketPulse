@@ -1,7 +1,7 @@
 # MarketPulse — Database Design
 
 > **Database:** MongoDB Atlas (`marketpulse`) via Mongoose ODM
-> **Status:** Phase 2 (`Users`, `RefreshTokens`, `Invitations`, `AuditLogs`), Phase 3 (`Companies`), and Phase 4 (`Contacts`, `Leads`) Schemas Implemented; Phases 5–9 Collections Planned per TDD Section 7.
+> **Status:** Phase 2 (`Users`, `RefreshTokens`, `Invitations`, `AuditLogs`), Phase 3 (`Companies`), Phase 4 (`Contacts`, `Leads`), Phase 5 (`Activities`, `Enquiries`), and Phase 7 Foundation (`Campaigns`, `CampaignAccounts`) Schemas Implemented; Phases 8–9 Collections Planned per TDD Section 7.
 
 ---
 
@@ -18,6 +18,9 @@ erDiagram
   COMPANIES ||--o{ LEADS : "companyId"
   CONTACTS ||--o{ LEADS : "contactId (optional)"
   USERS ||--o{ LEADS : "assignedTo / createdBy"
+  USERS ||--o{ CAMPAIGNS : "createdBy"
+  CAMPAIGNS ||--o{ CAMPAIGN_ACCOUNTS : "campaignId"
+  COMPANIES ||--o{ CAMPAIGN_ACCOUNTS : "companyId"
 ```
 
 ---
@@ -205,3 +208,43 @@ Stores website contact form submissions separately from anonymous browsing event
 | `submittedAt`                                    | `Date`     | Yes      | Default `Date.now`                                                                                                 |
 
 **Indexes:** `{ eventId: 1 }` (unique), `{ matchStatus: 1, submittedAt: -1 }`, `{ companyId: 1, submittedAt: -1 }`, `{ processingState: 1, processingLeaseExpiresAt: 1 }`.
+
+---
+
+## 6. Implemented Collections (Phase 7 Foundation — `P7-01`)
+
+### 6.1 `Campaigns` (`server/src/modules/campaigns/campaign.model.js`)
+
+| Field                    | Type       | Required | Constraints / Notes                                                            |
+| :----------------------- | :--------- | :------- | :----------------------------------------------------------------------------- |
+| `_id`                    | `ObjectId` | Yes      | Primary key                                                                    |
+| `name`                   | `String`   | Yes      | Trimmed, 1–150 chars                                                           |
+| `description`            | `String`   | No       | Trimmed, max 2000 chars, default `""`                                          |
+| `targetIndustry`         | `String`   | No       | Trimmed, max 100 chars, default `""`                                           |
+| `targetLocation`         | `Object`   | No       | `{ city, state, country }` (trimmed strings, `_id: false`)                     |
+| `minimumIntentScore`     | `Number`   | No       | `0–100`, default `0`                                                           |
+| `targetCompanySize`      | `Array`    | No       | Enum values: `Small`, `Medium`, `Large`, default `[]`                          |
+| `startDate`              | `Date`     | No       | Default `null`                                                                 |
+| `endDate`                | `Date`     | No       | Default `null`; must be `>= startDate` when both effective dates are present   |
+| `status`                 | `String`   | Yes      | Enum: `Draft`, `Active`, `Completed` (default `Draft`)                         |
+| `targetCompanyCount`     | `Number`   | No       | Optional positive integer (`>= 1`) or `null` (`CAMP-01`)                       |
+| `createdBy`              | `ObjectId` | Yes      | Ref `Users`                                                                    |
+| `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (excluded via `includeArchived` filter) |
+| `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                                                            |
+
+**Indexes:** `{ status: 1, archivedAt: 1 }`, `{ createdBy: 1, archivedAt: 1 }`, `{ startDate: 1, endDate: 1 }`, `{ archivedAt: 1, createdAt: -1 }`.
+
+### 6.2 `CampaignAccounts` (`server/src/modules/campaigns/campaignAccount.model.js`)
+
+Associates target companies with campaigns under `ANA-02`. Historical records are preserved when a campaign is archived. (No unapproved `status` field; enquiries and converted leads are computed dynamically from `Enquiries` and `Leads` within the `ANA-02` attribution window.)
+
+| Field        | Type       | Required | Constraints / Notes                                      |
+| :----------- | :--------- | :------- | :------------------------------------------------------- |
+| `_id`        | `ObjectId` | Yes      | Primary key                                              |
+| `campaignId` | `ObjectId` | Yes      | Ref `Campaigns`                                          |
+| `companyId`  | `ObjectId` | Yes      | Ref `Companies`                                          |
+| `targetedAt` | `Date`     | Yes      | Default `Date.now`; start of `ANA-02` attribution window |
+| `addedBy`    | `ObjectId` | Yes      | Ref `Users`                                              |
+| `createdAt`  | `Date`     | Yes      | Mongoose timestamp (`updatedAt: false`)                  |
+
+**Indexes:** `{ campaignId: 1, companyId: 1 }` (**unique**), `{ companyId: 1 }`, `{ campaignId: 1, targetedAt: -1 }`.

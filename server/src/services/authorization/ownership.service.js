@@ -264,6 +264,29 @@ export function canAccessTask(actor, task, { teamIds = [] } = {}) {
 }
 
 /**
+ * Check whether an actor can create, update, archive, or restore campaigns under RBAC-02.
+ */
+export function canManageCampaigns(actor) {
+  if (!actor) return false;
+  return getRoleScope(actor.role, CAPABILITIES.MANAGE_CAMPAIGNS) === SCOPES.ALL;
+}
+
+/**
+ * Check whether an actor can archive or restore a campaign under Phase 7 RBAC.
+ */
+export function canArchiveCampaign(actor) {
+  return canManageCampaigns(actor);
+}
+
+/**
+ * Check whether an actor can manage campaign audience associations under RBAC-02.
+ */
+export function canManageCampaignAudience(actor) {
+  if (!actor) return false;
+  return getRoleScope(actor.role, CAPABILITIES.MANAGE_CAMPAIGN_AUDIENCE) === SCOPES.ALL;
+}
+
+/**
  * Throw 403 FORBIDDEN if a record-level ownership predicate returns false.
  */
 export function assertAuthorized(allowed, message = "Access to this resource is forbidden") {
