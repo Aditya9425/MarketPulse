@@ -6,6 +6,7 @@ import { csrfProtection } from "../../middleware/csrf.js";
 import { validate, validateObjectIdParam } from "../../middleware/validate.js";
 import * as campaignController from "./campaign.controller.js";
 import {
+  campaignAnalyticsQuerySchema,
   createCampaignSchema,
   getCampaignByIdQuerySchema,
   listCampaignAudienceQuerySchema,
@@ -90,6 +91,14 @@ router.delete(
   validateObjectIdParam("id"),
   validateObjectIdParam("companyId"),
   campaignController.removeCompanyFromAudience
+);
+
+router.get(
+  "/:id/analytics",
+  authorizeCapability(CAPABILITIES.MANAGE_CAMPAIGNS),
+  validateObjectIdParam("id"),
+  validate(campaignAnalyticsQuerySchema, "query"),
+  campaignController.getCampaignAnalytics
 );
 
 export default router;

@@ -136,6 +136,7 @@ const leadSchema = new mongoose.Schema(
 );
 
 leadSchema.index({ companyId: 1, archivedAt: 1 });
+leadSchema.index({ companyId: 1, archivedAt: 1, createdAt: -1 });
 leadSchema.index({ assignedTo: 1, status: 1, archivedAt: 1 });
 leadSchema.index({ status: 1, archivedAt: 1 });
 leadSchema.index({ nextFollowUpAt: 1 });

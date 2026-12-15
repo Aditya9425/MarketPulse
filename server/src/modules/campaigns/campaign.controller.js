@@ -1,6 +1,7 @@
 import ApiResponse from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import * as campaignService from "./campaign.service.js";
+import * as campaignAnalyticsService from "./campaignAnalytics.service.js";
 
 export const createCampaign = asyncHandler(async (req, res) => {
   const campaign = await campaignService.createCampaign({
@@ -98,4 +99,13 @@ export const removeCompanyFromAudience = asyncHandler(async (req, res) => {
     req
   });
   res.status(200).json(new ApiResponse(result, "Company removed from campaign audience"));
+});
+
+export const getCampaignAnalytics = asyncHandler(async (req, res) => {
+  const analytics = await campaignAnalyticsService.getCampaignAnalytics({
+    campaignId: req.params.id,
+    query: req.validated.query,
+    actor: req.user
+  });
+  res.status(200).json(new ApiResponse(analytics, "Campaign analytics retrieved"));
 });

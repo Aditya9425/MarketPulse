@@ -247,7 +247,8 @@ export const listCampaignAudienceQuerySchema = z
 export const campaignAnalyticsQuerySchema = z
   .object({
     from: optionalDateSchema,
-    to: optionalDateSchema
+    to: optionalDateSchema,
+    includeArchived: z.enum(["true", "false"]).optional().default("false")
   })
   .strict()
   .superRefine((data, ctx) => {
