@@ -4,6 +4,7 @@ import {
   FileText,
   LayoutDashboard,
   LogOut,
+  Megaphone,
   ShieldCheck,
   TrendingUp,
   UserCircle,
@@ -44,6 +45,12 @@ export function DashboardLayout() {
       label: "Leads",
       icon: TrendingUp,
       visible: can(CAPABILITIES.VIEW_LEADS)
+    },
+    {
+      to: "/campaigns",
+      label: "Campaigns",
+      icon: Megaphone,
+      visible: can(CAPABILITIES.MANAGE_CAMPAIGNS)
     },
     {
       to: "/users",

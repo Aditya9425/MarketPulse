@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Archive, ArrowLeft, Pencil, Plus, RefreshCw, RotateCcw, UserCheck } from "lucide-react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ConfirmDialog } from "../../components/common/ConfirmDialog.jsx";
@@ -8,6 +8,7 @@ import { useAuth } from "../../hooks/useAuth.js";
 import { usePermissions } from "../../hooks/usePermissions.js";
 import { normalizeApiError } from "../../services/api.js";
 import { CAPABILITIES, ROLES } from "../../utils/roles.js";
+import { formatBusinessDate, formatBusinessDateTime } from "../campaigns/campaignDates.js";
 import { ContactFormModal } from "../contacts/ContactFormModal.jsx";
 import { listContacts } from "../contacts/contacts.service.js";
 import { LeadFormModal } from "../leads/LeadFormModal.jsx";
@@ -18,6 +19,7 @@ import {
   archiveCompany,
   assignCompany,
   getCompanyById,
+  listCompanyCampaigns,
   recalculateCompanyIntent,
   recoverCompanyScoring,
   restoreCompany
@@ -44,6 +46,17 @@ function formatUser(user) {
 function formatNumber(val, prefix = "") {
   if (val === null || val === undefined) return "—";
   return `${prefix}${Number(val).toLocaleString()}`;
+}
+
+function campaignStatusBadgeClass(status) {
+  switch (status) {
+    case "Active":
+      return "mp-badge mp-badge-success";
+    case "Completed":
+      return "mp-badge mp-badge-info";
+    default:
+      return "mp-badge";
+  }
 }
 
 export function CompanyDetailsPage() {
@@ -95,6 +108,11 @@ export function CompanyDetailsPage() {
   const [scoringSuccess, setScoringSuccess] = useState("");
   const [timelineRefreshKey, setTimelineRefreshKey] = useState(0);
 
+  const [campaignAssociations, setCampaignAssociations] = useState([]);
+  const [campaignsLoading, setCampaignsLoading] = useState(false);
+  const [campaignsError, setCampaignsError] = useState("");
+  const campaignsAbortRef = useRef(null);
+
   const fetchCompany = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -143,6 +161,42 @@ export function CompanyDetailsPage() {
     fetchAssociatedContacts();
     fetchAssociatedLeads();
   }, [fetchAssociatedContacts, fetchAssociatedLeads]);
+
+  const fetchCampaignAssociations = useCallback(async () => {
+    if (!id) return;
+    campaignsAbortRef.current?.abort();
+    const controller = new AbortController();
+    campaignsAbortRef.current = controller;
+
+    setCampaignsLoading(true);
+    setCampaignsError("");
+    try {
+      const items = await listCompanyCampaigns(id, { signal: controller.signal });
+      setCampaignAssociations(Array.isArray(items) ? items : []);
+    } catch (err) {
+      if (err?.name === "CanceledError" || err?.code === "ERR_CANCELED") {
+        return;
+      }
+      setCampaignsError(normalizeApiError(err).message);
+    } finally {
+      if (campaignsAbortRef.current === controller) {
+        setCampaignsLoading(false);
+      }
+    }
+  }, [id]);
+
+  useEffect(() => {
+    if (!company || company.archivedAt) {
+      setCampaignAssociations([]);
+      setCampaignsError("");
+      setCampaignsLoading(false);
+      return undefined;
+    }
+    fetchCampaignAssociations();
+    return () => {
+      campaignsAbortRef.current?.abort();
+    };
+  }, [company, fetchCampaignAssociations]);
 
   useEffect(() => {
     if (!canAssign || !canListUsers) return;
@@ -598,10 +652,53 @@ export function CompanyDetailsPage() {
         </section>
 
         <section className="mp-card" aria-label="Campaign associations">
-          <h3 className="mp-card-title">Campaign Associations</h3>
-          <p className="mp-text-muted">
-            No campaign associations yet. Campaign management will be integrated in Phase 7.
-          </p>
+          <div className="mp-card-header">
+            <h3 className="mp-card-title">Campaign Associations</h3>
+          </div>
+          {company.archivedAt ? (
+            <p className="mp-text-muted">
+              Campaign associations are unavailable for archived companies.
+            </p>
+          ) : campaignsError ? (
+            <ErrorState message={campaignsError} onRetry={fetchCampaignAssociations} />
+          ) : campaignsLoading ? (
+            <LoadingState message="Loading campaign associations..." />
+          ) : campaignAssociations.length === 0 ? (
+            <p className="mp-text-muted">No active campaign associations for this company.</p>
+          ) : (
+            <div className="mp-table-wrap">
+              <table className="mp-table">
+                <thead>
+                  <tr>
+                    <th>Campaign</th>
+                    <th>Status</th>
+                    <th>Start Date</th>
+                    <th>End Date</th>
+                    <th>Targeted At</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {campaignAssociations.map((assoc) => (
+                    <tr key={assoc._id}>
+                      <td>
+                        <Link to={`/campaigns/${assoc._id}`} className="mp-link">
+                          <strong>{assoc.name}</strong>
+                        </Link>
+                      </td>
+                      <td>
+                        <span className={campaignStatusBadgeClass(assoc.status)}>
+                          {assoc.status}
+                        </span>
+                      </td>
+                      <td>{formatBusinessDate(assoc.startDate)}</td>
+                      <td>{formatBusinessDate(assoc.endDate)}</td>
+                      <td>{formatBusinessDateTime(assoc.targetedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
       </div>
 

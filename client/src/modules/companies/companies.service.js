@@ -75,3 +75,8 @@ export async function recoverCompanyScoring(companyId, { limit = 25 } = {}) {
   const response = await api.post(`/companies/${companyId}/recover-scoring`, { limit });
   return response.data.data.recovery;
 }
+
+export async function listCompanyCampaigns(companyId, { signal } = {}) {
+  const response = await api.get(`/companies/${companyId}/campaigns`, { signal });
+  return response.data.data.campaigns;
+}

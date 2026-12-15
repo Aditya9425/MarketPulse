@@ -13,8 +13,10 @@ import { ContactsPage } from "../modules/contacts/ContactsPage.jsx";
 import { LeadDetailsPage } from "../modules/leads/LeadDetailsPage.jsx";
 import { LeadsPage } from "../modules/leads/LeadsPage.jsx";
 import { AuditLogsPage } from "../modules/audit/AuditLogsPage.jsx";
+import { CampaignDetailsPage } from "../modules/campaigns/CampaignDetailsPage.jsx";
+import { CampaignsPage } from "../modules/campaigns/CampaignsPage.jsx";
 import { UsersManagementPage } from "../modules/users/UsersManagementPage.jsx";
-import { ROLES } from "../utils/roles.js";
+import { CAPABILITIES, ROLES } from "../utils/roles.js";
 
 export function AppRoutes() {
   return (
@@ -45,6 +47,22 @@ export function AppRoutes() {
         <Route path="/contacts" element={<ContactsPage />} />
         <Route path="/leads" element={<LeadsPage />} />
         <Route path="/leads/:id" element={<LeadDetailsPage />} />
+        <Route
+          path="/campaigns"
+          element={
+            <ProtectedRoute capability={CAPABILITIES.MANAGE_CAMPAIGNS}>
+              <CampaignsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/campaigns/:campaignId"
+          element={
+            <ProtectedRoute capability={CAPABILITIES.MANAGE_CAMPAIGNS}>
+              <CampaignDetailsPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/profile" element={<ProfilePage />} />
         <Route
           path="/users"

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -80,6 +80,7 @@ describe("P6-03 CompanyDetailsPage Admin Scoring Controls", () => {
       users: [],
       meta: { page: 1, limit: 100, total: 0, totalPages: 1 }
     });
+    vi.spyOn(companiesService, "listCompanyCampaigns").mockResolvedValue([]);
   }
 
   it("shows Admin-only scoring controls on active companies and hides them for non-Admins and archived companies", async () => {
@@ -186,5 +187,139 @@ describe("P6-03 CompanyDetailsPage Admin Scoring Controls", () => {
     await waitFor(() => {
       expect(screen.getByRole("alert")).toHaveTextContent("Recovery failed");
     });
+  });
+});
+
+describe("P7-04.4 CompanyDetailsPage Campaign Associations Panel", () => {
+  const MARKETING_USER = {
+    id: "6751a2b3c4d5e6f7a8b9c004",
+    firstName: "Tara",
+    lastName: "Marketing",
+    email: "tara@marketpulse.test",
+    role: "marketing_manager",
+    isActive: true
+  };
+
+  const SALES_REP_USER = {
+    id: "6751a2b3c4d5e6f7a8b9c003",
+    firstName: "Neha",
+    lastName: "Rep",
+    email: "neha@marketpulse.test",
+    role: "sales_representative",
+    isActive: true
+  };
+
+  const SAMPLE_CAMPAIGN_ASSOCS = [
+    {
+      _id: "6756a2b3c4d5e6f7a8b9d001",
+      name: "Diwali Bridal Outreach",
+      status: "Active",
+      startDate: "2026-10-01T00:00:00.000Z",
+      endDate: "2026-11-15T00:00:00.000Z",
+      targetedAt: "2026-10-05T10:00:00.000Z"
+    }
+  ];
+
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  function mockCompanyDeps(user, company = BASE_COMPANY) {
+    vi.spyOn(authService, "getCurrentUser").mockResolvedValue(user);
+    vi.spyOn(companiesService, "getCompanyById").mockResolvedValue(company);
+    vi.spyOn(companiesService, "listCompanyActivities").mockResolvedValue({
+      activities: [],
+      meta: { page: 1, limit: 10, total: 0, totalPages: 1 }
+    });
+    vi.spyOn(contactsService, "listContacts").mockResolvedValue({
+      contacts: [],
+      meta: { page: 1, limit: 10, total: 0, totalPages: 1 }
+    });
+    vi.spyOn(leadsService, "listLeads").mockResolvedValue({
+      leads: [],
+      meta: { page: 1, limit: 10, total: 0, totalPages: 1 }
+    });
+    vi.spyOn(usersService, "listUsers").mockResolvedValue({
+      users: [],
+      meta: { page: 1, limit: 100, total: 0, totalPages: 1 }
+    });
+  }
+
+  it("renders loading state, error with retry, empty state, and read-only campaign associations with navigation links", async () => {
+    const user = userEvent.setup();
+    mockCompanyDeps(ADMIN_USER);
+
+    let resolveSecond;
+    const campaignsSpy = vi
+      .spyOn(companiesService, "listCompanyCampaigns")
+      .mockRejectedValueOnce(new Error("Campaigns fetch failed"))
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveSecond = resolve;
+          })
+      )
+      .mockResolvedValueOnce([]);
+
+    renderCompanyDetails();
+    const section = await screen.findByRole("region", { name: "Campaign associations" });
+
+    expect(await within(section).findByText("Campaigns fetch failed")).toBeInTheDocument();
+
+    await user.click(within(section).getByRole("button", { name: /retry/i }));
+    expect(within(section).getByText("Loading campaign associations...")).toBeInTheDocument();
+
+    resolveSecond(SAMPLE_CAMPAIGN_ASSOCS);
+
+    const link = await within(section).findByRole("link", { name: "Diwali Bridal Outreach" });
+    expect(link).toHaveAttribute("href", "/campaigns/6756a2b3c4d5e6f7a8b9d001");
+    expect(within(section).getByText("Active")).toBeInTheDocument();
+    // Strictly read-only: no mutation buttons inside campaign associations section
+    expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+
+    // Empty state check via remount
+    cleanup();
+    vi.restoreAllMocks();
+    mockCompanyDeps(ADMIN_USER);
+    vi.spyOn(companiesService, "listCompanyCampaigns").mockResolvedValue([]);
+    renderCompanyDetails();
+    const emptySection = await screen.findByRole("region", { name: "Campaign associations" });
+    expect(
+      await within(emptySection).findByText("No active campaign associations for this company.")
+    ).toBeInTheDocument();
+    expect(campaignsSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders active campaign associations for Admin, Marketing Manager, Sales Manager, and Sales Representative", async () => {
+    for (const actor of [ADMIN_USER, MARKETING_USER, SALES_MANAGER_USER, SALES_REP_USER]) {
+      mockCompanyDeps(actor);
+      vi.spyOn(companiesService, "listCompanyCampaigns").mockResolvedValue(SAMPLE_CAMPAIGN_ASSOCS);
+
+      renderCompanyDetails();
+      const section = await screen.findByRole("region", { name: "Campaign associations" });
+      expect(
+        await within(section).findByRole("link", { name: "Diwali Bridal Outreach" })
+      ).toBeInTheDocument();
+      expect(within(section).queryByRole("button")).not.toBeInTheDocument();
+
+      cleanup();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("does not fetch campaign associations for archived companies", async () => {
+    mockCompanyDeps(ADMIN_USER, {
+      ...BASE_COMPANY,
+      archivedAt: "2026-12-01T00:00:00.000Z"
+    });
+    const spy = vi.spyOn(companiesService, "listCompanyCampaigns").mockResolvedValue([]);
+
+    renderCompanyDetails(`/companies/${COMPANY_ID}?includeArchived=true`);
+    const section = await screen.findByRole("region", { name: "Campaign associations" });
+    expect(
+      within(section).getByText("Campaign associations are unavailable for archived companies.")
+    ).toBeInTheDocument();
+    expect(spy).not.toHaveBeenCalled();
   });
 });
