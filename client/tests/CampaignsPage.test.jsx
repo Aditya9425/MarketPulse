@@ -66,6 +66,7 @@ const SAMPLE_CAMPAIGNS = [
     minimumIntentScore: 60,
     targetCompanySize: ["Medium", "Large"],
     targetCompanyCount: 25,
+    associatedCompanyCount: 1,
     startDate: "2026-10-01T00:00:00.000Z",
     endDate: "2026-11-15T00:00:00.000Z",
     status: "Active",
@@ -80,6 +81,7 @@ const SAMPLE_CAMPAIGNS = [
     minimumIntentScore: 0,
     targetCompanySize: ["Small"],
     targetCompanyCount: null,
+    associatedCompanyCount: 0,
     startDate: null,
     endDate: null,
     status: "Draft",
@@ -114,6 +116,9 @@ describe("Campaigns Management Frontend (P7-04.2 RTL)", () => {
     await user.click(screen.getByRole("button", { name: /retry/i }));
     expect(await screen.findByText("Diwali Bridal Outreach")).toBeInTheDocument();
     expect(screen.getByText("Q1 Gold Expo")).toBeInTheDocument();
+    expect(screen.getByText("1 / 25")).toBeInTheDocument();
+    const q1Row = screen.getByText("Q1 Gold Expo").closest("tr");
+    expect(within(q1Row).getByText("0")).toBeInTheDocument();
 
     // Verify empty state after status filter returns no records
     await user.selectOptions(screen.getByLabelText("Status"), "Completed");

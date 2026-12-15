@@ -185,8 +185,36 @@ export async function listCampaigns({ query, actor }) {
     Campaign.countDocuments(filter)
   ]);
 
+  let countsByCampaignId = new Map();
+  if (items.length > 0) {
+    const campaignIds = items.map((item) => item._id);
+    const counts = await CampaignAccount.aggregate([
+      {
+        $match: {
+          campaignId: { $in: campaignIds },
+          archivedAt: null
+        }
+      },
+      {
+        $group: {
+          _id: "$campaignId",
+          count: { $sum: 1 }
+        }
+      }
+    ]);
+    countsByCampaignId = new Map(counts.map((entry) => [String(entry._id), entry.count]));
+  }
+
+  const enrichedItems = items.map((item) => {
+    const plain = typeof item.toObject === "function" ? item.toObject() : item;
+    return {
+      ...plain,
+      associatedCompanyCount: countsByCampaignId.get(String(plain._id)) ?? 0
+    };
+  });
+
   return {
-    items,
+    items: enrichedItems,
     meta: buildPaginationMeta(page, limit, total)
   };
 }

@@ -354,5 +354,115 @@ describe.skipIf(!TEST_MONGODB_URI)(
         })
       ).toBe(1);
     });
+
+    it("returns accurate active associatedCompanyCount in GET /api/v1/campaigns with real MongoDB aggregation", async () => {
+      const passwordHash = await hashPassword("StrongPass123!");
+      const admin = await User.create({
+        firstName: "Aarav",
+        lastName: "Admin",
+        email: "p7-05-list-admin@marketpulse.test",
+        passwordHash,
+        role: ROLES.ADMIN
+      });
+
+      const [comp1, comp2] = await Company.create([
+        {
+          name: "List Count Jewel 1",
+          industry: "Jewellery",
+          companySize: COMPANY_SIZES.MEDIUM,
+          status: COMPANY_STATUSES.ACTIVE,
+          createdBy: admin._id
+        },
+        {
+          name: "List Count Jewel 2",
+          industry: "Jewellery",
+          companySize: COMPANY_SIZES.LARGE,
+          status: COMPANY_STATUSES.ACTIVE,
+          createdBy: admin._id
+        }
+      ]);
+
+      const [campWithTarget, campWithoutTarget] = await Campaign.create([
+        {
+          name: "Target 5 Campaign",
+          status: CAMPAIGN_STATUSES.ACTIVE,
+          targetCompanyCount: 5,
+          createdBy: admin._id
+        },
+        {
+          name: "No Target Campaign",
+          status: CAMPAIGN_STATUSES.DRAFT,
+          targetCompanyCount: null,
+          createdBy: admin._id
+        }
+      ]);
+
+      // Initially both campaigns have associatedCompanyCount = 0
+      const listEmpty = await request(app)
+        .get("/api/v1/campaigns?sortBy=name&sortOrder=asc")
+        .set("Cookie", authCookies(admin));
+      expect(listEmpty.status).toBe(200);
+      expect(listEmpty.body.data.campaigns).toHaveLength(2);
+      expect(listEmpty.body.data.campaigns[0]).toMatchObject({
+        name: "No Target Campaign",
+        targetCompanyCount: null,
+        associatedCompanyCount: 0
+      });
+      expect(listEmpty.body.data.campaigns[1]).toMatchObject({
+        name: "Target 5 Campaign",
+        targetCompanyCount: 5,
+        associatedCompanyCount: 0
+      });
+
+      // Associate comp1 & comp2 to campWithTarget and comp1 to campWithoutTarget
+      await request(app)
+        .post(`/api/v1/campaigns/${campWithTarget._id}/audience`)
+        .set("Origin", ORIGIN)
+        .set("Cookie", authCookies(admin))
+        .set("X-CSRF-Token", CSRF_TOKEN)
+        .send({ companyIds: [String(comp1._id), String(comp2._id)] });
+
+      await request(app)
+        .post(`/api/v1/campaigns/${campWithoutTarget._id}/audience`)
+        .set("Origin", ORIGIN)
+        .set("Cookie", authCookies(admin))
+        .set("X-CSRF-Token", CSRF_TOKEN)
+        .send({ companyIds: [String(comp1._id)] });
+
+      const listWithAssociations = await request(app)
+        .get("/api/v1/campaigns?sortBy=name&sortOrder=asc")
+        .set("Cookie", authCookies(admin));
+      expect(listWithAssociations.status).toBe(200);
+      expect(listWithAssociations.body.data.campaigns[0].associatedCompanyCount).toBe(1);
+      expect(listWithAssociations.body.data.campaigns[1].associatedCompanyCount).toBe(2);
+
+      // Soft-remove comp2 from campWithTarget -> archived association excluded -> count becomes 1
+      await request(app)
+        .delete(`/api/v1/campaigns/${campWithTarget._id}/audience/${comp2._id}`)
+        .set("Origin", ORIGIN)
+        .set("Cookie", authCookies(admin))
+        .set("X-CSRF-Token", CSRF_TOKEN);
+
+      const listAfterRemove = await request(app)
+        .get("/api/v1/campaigns?sortBy=name&sortOrder=asc")
+        .set("Cookie", authCookies(admin));
+      expect(listAfterRemove.status).toBe(200);
+      expect(listAfterRemove.body.data.campaigns[1].associatedCompanyCount).toBe(1);
+
+      // Re-add comp2 -> creates new active association -> count becomes 2 while 3 CampaignAccount docs exist
+      await request(app)
+        .post(`/api/v1/campaigns/${campWithTarget._id}/audience`)
+        .set("Origin", ORIGIN)
+        .set("Cookie", authCookies(admin))
+        .set("X-CSRF-Token", CSRF_TOKEN)
+        .send({ companyIds: [String(comp2._id)] });
+
+      const listAfterReAdd = await request(app)
+        .get("/api/v1/campaigns?sortBy=name&sortOrder=asc")
+        .set("Cookie", authCookies(admin));
+      expect(listAfterReAdd.status).toBe(200);
+      expect(listAfterReAdd.body.data.campaigns[1].associatedCompanyCount).toBe(2);
+      expect(await CampaignAccount.countDocuments({ campaignId: campWithTarget._id })).toBe(3);
+    });
   }
 );

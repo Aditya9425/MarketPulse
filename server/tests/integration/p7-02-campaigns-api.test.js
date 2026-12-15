@@ -372,6 +372,25 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
       async (filter = {}) => campaignAccountStore.filter((row) => matchesFilter(row, filter)).length
     );
 
+    vi.spyOn(CampaignAccount, "aggregate").mockImplementation(async (pipeline = []) => {
+      let rows = campaignAccountStore.map((row) => ({ ...row }));
+      for (const stage of pipeline) {
+        if (stage.$match) {
+          rows = rows.filter((row) => matchesFilter(row, stage.$match));
+        } else if (stage.$group && stage.$group._id === "$campaignId") {
+          const grouped = new Map();
+          for (const row of rows) {
+            const key = String(row.campaignId);
+            const existing = grouped.get(key) || { _id: row.campaignId, count: 0 };
+            existing.count += 1;
+            grouped.set(key, existing);
+          }
+          rows = Array.from(grouped.values());
+        }
+      }
+      return rows;
+    });
+
     vi.spyOn(CampaignAccount, "findOneAndDelete").mockImplementation(() => {
       throw new Error("Physical deletion of CampaignAccount is prohibited under Option B");
     });
@@ -527,6 +546,14 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
       });
     expect(created.status).toBe(201);
     const campaignId = created.body.data.campaign._id;
+
+    // Campaign listing initially reports associatedCompanyCount: 0
+    const initialListRes = await request(app)
+      .get("/api/v1/campaigns")
+      .set("Cookie", authCookies(marketing));
+    expect(initialListRes.status).toBe(200);
+    expect(initialListRes.body.data.campaigns).toHaveLength(1);
+    expect(initialListRes.body.data.campaigns[0].associatedCompanyCount).toBe(0);
     expect(created.body.data.campaign.status).toBe("Active");
     expect(auditStore.some((a) => a.action === "CAMPAIGN_CREATED")).toBe(true);
 
@@ -625,6 +652,14 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
       });
     const campaignId = created.body.data.campaign._id;
 
+    // Campaign listing initially reports associatedCompanyCount: 0
+    const initialListRes = await request(app)
+      .get("/api/v1/campaigns")
+      .set("Cookie", authCookies(marketing));
+    expect(initialListRes.status).toBe(200);
+    expect(initialListRes.body.data.campaigns).toHaveLength(1);
+    expect(initialListRes.body.data.campaigns[0].associatedCompanyCount).toBe(0);
+
     // GET /:id/audience returns matching active companies (excludes compNonMatch & compArchived)
     const audienceRes = await request(app)
       .get(`/api/v1/campaigns/${campaignId}/audience`)
@@ -719,6 +754,13 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
       associatedCompanyCount: 2
     });
 
+    // Campaign listing reflects count increase to 2 after adding companies
+    const listAfterAdd = await request(app)
+      .get("/api/v1/campaigns")
+      .set("Cookie", authCookies(marketing));
+    expect(listAfterAdd.status).toBe(200);
+    expect(listAfterAdd.body.data.campaigns[0].associatedCompanyCount).toBe(2);
+
     // Remove and re-add under Option B: preserves archived row with archivedAt, revokes scope, creates fresh 2nd doc on re-add, and does not duplicate CAMPAIGN_TARGET_REACHED
     const removed = await request(app)
       .delete(`/api/v1/campaigns/${campaignId}/audience/${compMatch2Id}`)
@@ -757,6 +799,22 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
       .set("Cookie", authCookies(marketing));
     expect(detailsAfterRemove.status).toBe(200);
     expect(detailsAfterRemove.body.data.campaign.associatedCompanyCount).toBe(1);
+
+    // Campaign listing reflects the active count (1) and excludes the archived CampaignAccount row
+    const listAfterRemove = await request(app)
+      .get("/api/v1/campaigns?page=1&limit=1")
+      .set("Cookie", authCookies(marketing));
+    expect(listAfterRemove.status).toBe(200);
+    expect(listAfterRemove.body.data.campaigns).toHaveLength(1);
+    expect(listAfterRemove.body.data.campaigns[0].associatedCompanyCount).toBe(1);
+    expect(listAfterRemove.body.meta).toMatchObject({ page: 1, limit: 1, total: 1 });
+
+    // Empty listing search skips aggregation and returns empty list cleanly
+    const emptySearchList = await request(app)
+      .get("/api/v1/campaigns?search=NoSuchCampaignXYZ")
+      .set("Cookie", authCookies(marketing));
+    expect(emptySearchList.status).toBe(200);
+    expect(emptySearchList.body.data.campaigns).toEqual([]);
 
     await new Promise((r) => setTimeout(r, 5));
 
@@ -819,6 +877,14 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
         targetCompanyCount: 2
       });
     const campaignId = created.body.data.campaign._id;
+
+    // Campaign listing initially reports associatedCompanyCount: 0
+    const initialListRes = await request(app)
+      .get("/api/v1/campaigns")
+      .set("Cookie", authCookies(marketing));
+    expect(initialListRes.status).toBe(200);
+    expect(initialListRes.body.data.campaigns).toHaveLength(1);
+    expect(initialListRes.body.data.campaigns[0].associatedCompanyCount).toBe(0);
 
     // Simulate two concurrent requests racing past the pre-check for compMatch1Id
     const origFind = CampaignAccount.find.getMockImplementation();
@@ -928,6 +994,14 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
       });
     const campaignId = created.body.data.campaign._id;
 
+    // Campaign listing initially reports associatedCompanyCount: 0
+    const initialListRes = await request(app)
+      .get("/api/v1/campaigns")
+      .set("Cookie", authCookies(marketing));
+    expect(initialListRes.status).toBe(200);
+    expect(initialListRes.body.data.campaigns).toHaveLength(1);
+    expect(initialListRes.body.data.campaigns[0].associatedCompanyCount).toBe(0);
+
     failAuditAction = "CAMPAIGN_AUDIENCE_UPDATED";
 
     const res = await request(app)
@@ -957,6 +1031,14 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
         targetCompanyCount: 1
       });
     const campaignId = created.body.data.campaign._id;
+
+    // Campaign listing initially reports associatedCompanyCount: 0
+    const initialListRes = await request(app)
+      .get("/api/v1/campaigns")
+      .set("Cookie", authCookies(marketing));
+    expect(initialListRes.status).toBe(200);
+    expect(initialListRes.body.data.campaigns).toHaveLength(1);
+    expect(initialListRes.body.data.campaigns[0].associatedCompanyCount).toBe(0);
 
     failAuditAction = "CAMPAIGN_TARGET_REACHED";
 
@@ -988,6 +1070,14 @@ describe("P7-02 Campaign CRUD, Audience Management & Campaign-Scoped RBAC APIs",
         targetCompanyCount: 2
       });
     const campaignId = created.body.data.campaign._id;
+
+    // Campaign listing initially reports associatedCompanyCount: 0
+    const initialListRes = await request(app)
+      .get("/api/v1/campaigns")
+      .set("Cookie", authCookies(marketing));
+    expect(initialListRes.status).toBe(200);
+    expect(initialListRes.body.data.campaigns).toHaveLength(1);
+    expect(initialListRes.body.data.campaigns[0].associatedCompanyCount).toBe(0);
 
     vi.spyOn(CampaignAccount, "countDocuments").mockRejectedValueOnce(
       new Error("Simulated countDocuments failure")

@@ -1101,7 +1101,34 @@ paths:
             default: 20
       responses:
         "200":
-          description: Campaigns retrieved
+          description: "Campaigns retrieved (each campaign includes active associatedCompanyCount: number, counting archivedAt: null associations only)"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  data:
+                    type: object
+                    properties:
+                      campaigns:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            _id:
+                              type: string
+                            name:
+                              type: string
+                            status:
+                              type: string
+                            targetCompanyCount:
+                              type: integer
+                              nullable: true
+                            associatedCompanyCount:
+                              type: number
+                              description: Active company associations count (archivedAt is null)
         "403":
           description: Permission denied
   /campaigns/{id}:
