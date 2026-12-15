@@ -44,6 +44,13 @@ router.get(
 );
 
 router.get(
+  "/:id/campaigns",
+  authorizeCapability(CAPABILITIES.VIEW_COMPANIES),
+  validateObjectIdParam("id"),
+  companyController.listCompanyCampaigns
+);
+
+router.get(
   "/:id",
   authorizeCapability(CAPABILITIES.VIEW_COMPANIES),
   validateObjectIdParam("id"),

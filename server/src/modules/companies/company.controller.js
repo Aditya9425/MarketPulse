@@ -31,6 +31,14 @@ export const getCompanyById = asyncHandler(async (req, res) => {
   res.status(200).json(new ApiResponse({ company }, "Company retrieved"));
 });
 
+export const listCompanyCampaigns = asyncHandler(async (req, res) => {
+  const campaigns = await companyService.listCompanyCampaigns({
+    companyId: req.params.id,
+    actor: req.user
+  });
+  res.status(200).json(new ApiResponse({ campaigns }, "Company campaign associations retrieved"));
+});
+
 export const updateCompany = asyncHandler(async (req, res) => {
   const company = await companyService.updateCompany({
     companyId: req.params.id,

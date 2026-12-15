@@ -11,6 +11,7 @@ import {
 import ApiError from "../../utils/ApiError.js";
 import { buildPaginationMeta, parsePagination } from "../../utils/pagination.js";
 import { recordAuditLog } from "../audit/audit.service.js";
+import CampaignAccount from "../campaigns/campaignAccount.model.js";
 import User from "../users/user.model.js";
 import Company from "./company.model.js";
 
@@ -396,4 +397,49 @@ export async function restoreCompany({ companyId, actor, req }) {
     .populate("assignedTo", "firstName lastName email role")
     .populate("createdBy", "firstName lastName email")
     .lean();
+}
+
+/**
+ * List active campaign associations for an active company under RBAC-02 and DB-01.
+ */
+export async function listCompanyCampaigns({ companyId, actor }) {
+  const company = await Company.findOne({ _id: companyId, archivedAt: null })
+    .select("_id assignedTo archivedAt")
+    .lean();
+
+  if (!company) {
+    throw new ApiError(404, "COMPANY_NOT_FOUND", "Company not found");
+  }
+
+  const teamIds = actor.role === ROLES.SALES_MANAGER ? await getTeamMemberIds(actor._id) : [];
+  const campaignCompanyIds =
+    actor.role === ROLES.MARKETING_MANAGER ? await getCampaignScopedCompanyIds() : [];
+
+  assertAuthorized(
+    canAccessCompany(actor, company, { teamIds, campaignCompanyIds }),
+    "You do not have permission to view campaign associations for this company"
+  );
+
+  const associations = await CampaignAccount.find({
+    companyId: company._id,
+    archivedAt: null
+  })
+    .populate({
+      path: "campaignId",
+      match: { archivedAt: null },
+      select: "_id name status startDate endDate"
+    })
+    .sort({ targetedAt: -1 })
+    .lean();
+
+  return associations
+    .filter((row) => row.campaignId)
+    .map((row) => ({
+      _id: row.campaignId._id,
+      name: row.campaignId.name,
+      status: row.campaignId.status,
+      startDate: row.campaignId.startDate ?? null,
+      endDate: row.campaignId.endDate ?? null,
+      targetedAt: row.targetedAt
+    }));
 }
