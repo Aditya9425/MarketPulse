@@ -19,23 +19,46 @@ const TEST_MONGODB_URI = process.env.TEST_MONGODB_URI?.trim();
 describe.skipIf(!TEST_MONGODB_URI)(
   "P6 Real MongoDB Replica-Set Scoring & Recovery Integration Tests (TEST_MONGODB_URI)",
   () => {
+    const createdCompanyIds = [];
+    const createdUserIds = [];
+    const createdEventIds = [];
+
     beforeAll(async () => {
       await mongoose.connect(TEST_MONGODB_URI);
+      if (mongoose.connection.name !== "marketpulse_test") {
+        await mongoose.disconnect();
+        throw new Error(
+          `Refusing to run destructive test setup on non-test database: ${mongoose.connection.name}`
+        );
+      }
       await Promise.all([
         User.syncIndexes(),
         Company.syncIndexes(),
         Activity.syncIndexes(),
         AuditLog.syncIndexes()
       ]);
+      // Clean any stale evt_real_* fixtures left from earlier failed runs
+      await Activity.collection.deleteMany({ eventId: { $in: ["evt_real_1", "evt_real_2"] } });
     });
 
     afterEach(async () => {
       await Promise.all([
-        Activity.deleteMany({}),
-        Company.deleteMany({}),
-        User.deleteMany({}),
-        AuditLog.collection.deleteMany({})
+        createdEventIds.length > 0
+          ? Activity.collection.deleteMany({ eventId: { $in: createdEventIds } })
+          : Promise.resolve(),
+        createdCompanyIds.length > 0
+          ? Company.deleteMany({ _id: { $in: createdCompanyIds } })
+          : Promise.resolve(),
+        createdUserIds.length > 0
+          ? User.deleteMany({ _id: { $in: createdUserIds } })
+          : Promise.resolve(),
+        createdCompanyIds.length > 0
+          ? AuditLog.collection.deleteMany({ entityId: { $in: createdCompanyIds } })
+          : Promise.resolve()
       ]);
+      createdEventIds.length = 0;
+      createdCompanyIds.length = 0;
+      createdUserIds.length = 0;
     });
 
     afterAll(async () => {
@@ -43,22 +66,27 @@ describe.skipIf(!TEST_MONGODB_URI)(
     });
 
     it("enforces Activity immutability, atomic concurrent scoring claims, bounded recovery, and recalculation", async () => {
+      const runId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const passwordHash = await hashPassword("StrongPass123!");
       const admin = await User.create({
         firstName: "Aarav",
         lastName: "Admin",
-        email: "p6-admin@marketpulse.test",
+        email: `p6-admin-${runId}@marketpulse.test`,
         passwordHash,
         role: ROLES.ADMIN
       });
+      createdUserIds.push(admin._id);
 
       const company = await Company.create({
-        name: "RealDB Scoring Jewels",
+        name: `RealDB Scoring Jewels ${runId}`,
         createdBy: admin._id
       });
+      createdCompanyIds.push(company._id);
 
+      const eventId1 = `evt_p6_real_${runId}_1`;
+      createdEventIds.push(eventId1);
       const act1 = await Activity.create({
-        eventId: "evt_real_1",
+        eventId: eventId1,
         companyId: company._id,
         visitorId: "vis_real_1",
         sessionId: "ses_real_1",
@@ -82,8 +110,10 @@ describe.skipIf(!TEST_MONGODB_URI)(
       expect(updatedCompany.intentClassification).toBe(INTENT_CLASSIFICATIONS.LOW);
 
       // Failed activity recovery
+      const eventId2 = `evt_p6_real_${runId}_2`;
+      createdEventIds.push(eventId2);
       await Activity.create({
-        eventId: "evt_real_2",
+        eventId: eventId2,
         companyId: company._id,
         visitorId: "vis_real_1",
         sessionId: "ses_real_2",

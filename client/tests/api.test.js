@@ -54,6 +54,30 @@ describe("API Client, Error Normalization, CSRF & Single-Flight Refresh", () => 
     });
   });
 
+  it("normalizes Axios cancellations as ERR_CANCELED rather than NETWORK_ERROR", () => {
+    const cancelTokenErr = new axios.Cancel("Operation canceled by caller");
+    expect(axios.isCancel(cancelTokenErr)).toBe(true);
+    expect(normalizeApiError(cancelTokenErr)).toEqual({
+      status: null,
+      code: "ERR_CANCELED",
+      message: "Request canceled",
+      details: [],
+      requestId: null
+    });
+
+    const errCanceledCode = new AxiosError("canceled", "ERR_CANCELED");
+    expect(normalizeApiError(errCanceledCode)).toMatchObject({
+      status: null,
+      code: "ERR_CANCELED"
+    });
+
+    const canceledNameErr = Object.assign(new Error("canceled"), { name: "CanceledError" });
+    expect(normalizeApiError(canceledNameErr)).toMatchObject({
+      status: null,
+      code: "ERR_CANCELED"
+    });
+  });
+
   it("normalizes non-Axios errors safely", () => {
     expect(normalizeApiError(new Error("Boom"))).toEqual({
       status: null,

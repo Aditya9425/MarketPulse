@@ -128,6 +128,19 @@ async function setupPhase4Mocks(page, user = ADMIN_USER) {
     })
   );
 
+  await page.route("**/api/v1/companies/*/campaigns", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: true,
+        data: { campaigns: [] },
+        message: "Company campaign associations retrieved",
+        meta: {}
+      })
+    })
+  );
+
   await page.route("**/api/v1/companies*", (route) =>
     route.fulfill({
       status: 200,

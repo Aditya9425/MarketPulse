@@ -18,17 +18,34 @@ const TEST_MONGODB_URI = process.env.TEST_MONGODB_URI?.trim();
 describe.skipIf(!TEST_MONGODB_URI)(
   "P3-03 Real MongoDB Company Integration Tests (TEST_MONGODB_URI)",
   () => {
+    const createdCompanyIds = [];
+    const createdUserIds = [];
+
     beforeAll(async () => {
       await mongoose.connect(TEST_MONGODB_URI);
+      if (mongoose.connection.name !== "marketpulse_test") {
+        await mongoose.disconnect();
+        throw new Error(
+          `Refusing to run destructive test setup on non-test database: ${mongoose.connection.name}`
+        );
+      }
       await Promise.all([User.syncIndexes(), Company.syncIndexes(), AuditLog.syncIndexes()]);
     });
 
     afterEach(async () => {
       await Promise.all([
-        Company.deleteMany({}),
-        User.deleteMany({}),
-        AuditLog.collection.deleteMany({})
+        createdCompanyIds.length > 0
+          ? Company.deleteMany({ _id: { $in: createdCompanyIds } })
+          : Promise.resolve(),
+        createdUserIds.length > 0
+          ? User.deleteMany({ _id: { $in: createdUserIds } })
+          : Promise.resolve(),
+        createdCompanyIds.length > 0
+          ? AuditLog.collection.deleteMany({ entityId: { $in: createdCompanyIds } })
+          : Promise.resolve()
       ]);
+      createdCompanyIds.length = 0;
+      createdUserIds.length = 0;
     });
 
     afterAll(async () => {
@@ -36,18 +53,21 @@ describe.skipIf(!TEST_MONGODB_URI)(
     });
 
     it("persists, queries, partially updates, and soft-archives companies with real MongoDB indexes and AuditLogs", async () => {
+      const runId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      const uniqueCompanyName = `RealDB Jewels ${runId}`;
       const passwordHash = await hashPassword("StrongPass123!");
       const admin = await User.create({
         firstName: "Aarav",
         lastName: "Admin",
-        email: "p3-admin@marketpulse.test",
+        email: `p3-admin-${runId}@marketpulse.test`,
         passwordHash,
         role: ROLES.ADMIN
       });
+      createdUserIds.push(admin._id);
 
       const created = await createCompany({
         data: {
-          name: "RealDB Jewels",
+          name: uniqueCompanyName,
           website: "https://realdb.example.com",
           industry: "Jewellery",
           location: { city: "Mumbai", state: "Maharashtra", country: "India" },
@@ -58,8 +78,9 @@ describe.skipIf(!TEST_MONGODB_URI)(
         },
         actor: admin
       });
+      createdCompanyIds.push(created._id);
 
-      expect(created.name).toBe("RealDB Jewels");
+      expect(created.name).toBe(uniqueCompanyName);
 
       const updated = await updateCompany({
         companyId: created._id,
@@ -75,7 +96,13 @@ describe.skipIf(!TEST_MONGODB_URI)(
       await archiveCompany({ companyId: created._id, actor: admin });
 
       const listed = await listCompanies({
-        query: { page: 1, limit: 20, sortBy: "createdAt", sortOrder: "desc" },
+        query: {
+          page: 1,
+          limit: 20,
+          search: uniqueCompanyName,
+          sortBy: "createdAt",
+          sortOrder: "desc"
+        },
         actor: admin
       });
       expect(listed.items).toHaveLength(0);

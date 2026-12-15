@@ -54,6 +54,16 @@ export function normalizeApiError(error) {
     return error;
   }
 
+  if (axios.isCancel(error) || error?.code === "ERR_CANCELED" || error?.name === "CanceledError") {
+    return {
+      status: null,
+      code: "ERR_CANCELED",
+      message: "Request canceled",
+      details: [],
+      requestId: null
+    };
+  }
+
   if (axios.isAxiosError(error)) {
     const status = error.response?.status ?? null;
     const payload = error.response?.data;
