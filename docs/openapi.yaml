@@ -692,6 +692,46 @@ paths:
           description: Lead not found
         "409":
           description: Lead is not archived
+  /companies/{id}/campaigns:
+    get:
+      summary: List active campaign associations for an active company (read-only, RBAC-02, DB-01)
+      description: >
+        Read-only endpoint returning active CampaignAccount associations (archivedAt: null) joined to
+        non-archived Campaign documents (archivedAt: null), ordered by targetedAt descending.
+        Enforces existing VIEW_COMPANIES ownership scope (Admin: all, Marketing Manager: campaign,
+        Sales Manager: team, Sales Representative: assigned). Does not grant campaign-management
+        or audience-mutation permissions.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Company campaign associations retrieved
+          content:
+            application/json:
+              example:
+                success: true
+                data:
+                  campaigns:
+                    - _id: "675600000000000000000001"
+                      name: "Diwali Bridal Outreach"
+                      status: "Active"
+                      startDate: "2026-10-01T00:00:00.000Z"
+                      endDate: "2026-11-15T00:00:00.000Z"
+                      targetedAt: "2026-10-05T10:00:00.000Z"
+                message: "Company campaign associations retrieved"
+                meta: {}
+        "400":
+          description: Invalid company ObjectId (INVALID_ID)
+        "401":
+          description: Authentication required
+        "403":
+          description: Permission denied or outside company ownership scope (PERMISSION_DENIED / FORBIDDEN)
+        "404":
+          description: Active company not found (COMPANY_NOT_FOUND)
   /companies/{id}/activities:
     get:
       summary: List paginated website activities for an active company (RBAC-02, DB-01, API-01)
@@ -1221,3 +1261,37 @@ paths:
           description: Permission denied or CSRF validation failed
         "404":
           description: Campaign or association not found
+  /campaigns/{id}/analytics:
+    get:
+      summary: Retrieve ANA-02 campaign attribution and conversion analytics
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: includeArchived
+          schema:
+            type: string
+            enum: ["true", "false"]
+            default: "false"
+      responses:
+        "200":
+          description: Campaign analytics retrieved
+        "400":
+          description: Invalid ObjectId or invalid from/to date range
+        "403":
+          description: Permission denied
+        "404":
+          description: Campaign not found

@@ -151,7 +151,7 @@ Append-only security and administrative audit trail (`actorId`, `action`, `entit
 | `archivedAt`             | `Date`     | No       | Default `null`; soft-archive timestamp (`DB-01`)                                                                  |
 | `createdAt`, `updatedAt` | `Date`     | Yes      | Mongoose timestamps                                                                                               |
 
-**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ assignedTo: 1, status: 1, archivedAt: 1 }`, `{ status: 1, archivedAt: 1 }`, `{ nextFollowUpAt: 1 }`, `{ archivedAt: 1, createdAt: -1 }`, `{ sourceEventId: 1 }` (unique partial index where `sourceEventId` is a string).
+**Indexes:** `{ companyId: 1, archivedAt: 1 }`, `{ companyId: 1, archivedAt: 1, createdAt: -1 }`, `{ assignedTo: 1, status: 1, archivedAt: 1 }`, `{ status: 1, archivedAt: 1 }`, `{ nextFollowUpAt: 1 }`, `{ archivedAt: 1, createdAt: -1 }`, `{ sourceEventId: 1 }` (unique partial index where `sourceEventId` is a string).
 
 ---
 

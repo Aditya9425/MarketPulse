@@ -364,3 +364,52 @@
   - Delivered all 9 endpoints (`POST /`, `GET /`, `GET /:id`, `PATCH /:id`, `PATCH /:id/archive`, `PATCH /:id/restore`, `GET /:id/audience`, `POST /:id/audience`, `DELETE /:id/audience/:companyId`) enforcing `MANAGE_CAMPAIGNS`/`MANAGE_CAMPAIGN_AUDIENCE` (`admin` and `marketing_manager`; `403` for `sales_manager` and `sales_representative`), CSRF protection, `includeArchived=true` semantics, `validateEffectiveCampaignDates()` on partial updates, audience-matching filters, Option B `CampaignAccount` soft-archival (`archivedAt: Date | null` + partial unique index `{ campaignId: 1, companyId: 1 }` where `archivedAt: null`) preserving historical attribution periods `[targetedAt, min(archivedAt, campaignEndExclusive))`, `E11000`-safe idempotent audience additions, explicit partial-failure audit accuracy, and `CAMP-01` `CAMPAIGN_TARGET_REACHED` deduplicated `AuditLog` recording (`deduplicationKey: CAMPAIGN_TARGET_REACHED:<campaignId>` with `throwOnError: true`).
   - Added `server/tests/integration/p7-02-campaigns-api.test.js` covering Campaign CRUD, validation, lifecycle, audience matching, Option B removal/re-addition preserving historical records, concurrent `E11000` handling, multi-company partial-failure audit accuracy, RBAC across all 4 roles, and Marketing Manager positive campaign-scoped access on `/companies`, `/companies/:id`, `/companies/:id/activities`, `/contacts`, and `/contacts/:id` (plus archived campaign/association exclusion).
   - Synchronized `docs/API_DOCUMENTATION.md`, `docs/openapi.yaml`, `docs/DEVELOPMENT_LOG.md`, `docs/INTERVIEW_PREPARATION.md`, and `docs/MARKETPULSE_CONTEXT.md`.
+
+### [2026-12-14] Task P7-03: Campaign Analytics & `ANA-02` Attribution Service
+
+- **Status:** Implemented (awaiting review; `P7-04` not started)
+- **Summary:**
+  - Added `server/src/modules/campaigns/campaignAnalytics.service.js`, `getCampaignAnalytics` controller in `campaign.controller.js`, and `GET /api/v1/campaigns/:id/analytics` in `campaign.routes.js` (`MANAGE_CAMPAIGNS` RBAC, `campaignAnalyticsQuerySchema` with `from`, `to`, and `includeArchived=true`).
+  - Implemented MongoDB aggregation pipelines (`Contact.aggregate`, `Enquiry.aggregate`, `Lead.aggregate`) across all `CampaignAccount` association periods `[targetedAt, min(archivedAt, campaignEndExclusive))` intersected with optional `from`/`to` bounds in `BUSINESS_TIMEZONE`, returning `activeAssociatedCompanyCount`, `historicalAssociationCount`, `targetedContactCount`, `enquiriesCount`, `eligibleLeadsCreated`, `convertedLeads`, `conversionRate` (zero-denominator safe), and `leadsByStatus`.
+  - Verified `Enquiry` schema has no `archivedAt` field (no schema change or invented filter); added additive `{ companyId: 1, archivedAt: 1, createdAt: -1 }` index on `Lead`.
+  - Added `server/tests/integration/p7-03-campaign-analytics-api.test.js` and updated `docs/API_DOCUMENTATION.md`, `docs/openapi.yaml`, `docs/DATABASE_DESIGN.md`, `docs/DEVELOPMENT_LOG.md`, `docs/INTERVIEW_PREPARATION.md`, and `docs/MARKETPULSE_CONTEXT.md`.
+
+- **Acceptance (`P7-03`):** Accepted after real MongoDB Atlas verification against isolated `/marketpulse_test` (`p7-03-db-integration.test.js`: 3/3 passed, including `explain("executionStats")`, 500-period scale check, and cross-company/cross-window attribution regression tests).
+
+### [2026-12-15] Task P7-04.1: Company Campaign Associations API (`GET /api/v1/companies/:id/campaigns`)
+
+- **Status:** Accepted
+- **Summary:**
+  - Added read-only `GET /api/v1/companies/:id/campaigns` in `company.routes.js`, `company.controller.js`, and `company.service.js` (`listCompanyCampaigns`), reusing `CAPABILITIES.VIEW_COMPANIES` and `canAccessCompany` across all 4 roles (`Admin`, `Marketing Manager`, `Sales Manager`, `Sales Representative`), returning active `CampaignAccount` associations joined to non-archived `Campaign` documents (`_id`, `name`, `status`, `startDate`, `endDate`, `targetedAt`).
+  - Added `server/tests/integration/p7-04-company-campaigns-api.test.js` (9 mocked + 1 real MongoDB `/marketpulse_test` integration test: `10/10` passed) and updated `docs/API_DOCUMENTATION.md` and `docs/openapi.yaml`.
+
+### [2026-12-15] Task P7-04.2: Campaign Listing, Service Layer & Create/Edit Forms
+
+- **Status:** Accepted
+- **Summary:**
+  - Created `client/src/modules/campaigns/{campaigns.service.js, CampaignsPage.jsx, CampaignFormModal.jsx}`, wired `/campaigns` in `router.jsx` (`CAPABILITIES.MANAGE_CAMPAIGNS`) and `DashboardLayout.jsx`, and added 5 RTL tests in `client/tests/CampaignsPage.test.jsx` (`47/47` client tests passed).
+
+### [2026-12-15] Task P7-04.3: Campaign Details, Audience Management & Analytics UI
+
+- **Status:** Accepted
+- **Summary:**
+  - Created `client/src/modules/campaigns/{campaignDates.js, CampaignDetailsPage.jsx, CampaignAudienceModal.jsx}` and wired `/campaigns/:campaignId` in `router.jsx`, CSS-token progress/KPI/alert styles in `globals.css`, and `AbortController` stale-request handling.
+  - Implemented HTTP 207 partial-success warning, `CAMPAIGN_AUDIENCE_AUDIT_FAILED` structured alert (with immediate refresh and no auto-retry), 7 `ANA-02` KPI cards, 7 CSS-token `leadsByStatus` progress bars, `from`/`to` date filters, and archive/restore confirmations (`52/52` client tests passed).
+
+### [2026-12-15] Task P7-04.4: Company Details Campaign Associations Panel
+
+- **Status:** Accepted
+- **Summary:**
+  - Added `listCompanyCampaigns` to `client/src/modules/companies/companies.service.js`, replaced the Phase 7 placeholder in `CompanyDetailsPage.jsx` with the live read-only Campaign Associations panel (loading, empty, error/retry, archived-company notice, `/campaigns/:id` links), and added 3 RTL tests in `CompanyDetailsPage.test.jsx` (`55/55` client tests passed).
+
+### [2026-12-15] Task P7-05 Stages 1–3: Discovery, Playwright E2E, Integration Gaps & Full Regression
+
+- **Status:** Stage 1–3 Complete (Stage 2 accepted with minor follow-ups; Stage 3 complete)
+- **Summary:**
+  - **Stage 1:** Completed read-only discovery, workflow/RBAC matrices, two-site integration audit, and documentation gap analysis.
+  - **Stage 2:** Created `e2e/campaigns.spec.js` (4 Playwright E2E tests covering lifecycle, HTTP 207, `CAMPAIGN_AUDIENCE_AUDIT_FAILED`, analytics, Company Details associations, RBAC, mobile viewport, and dark theme) and fixed `normalizeApiError` in `client/src/services/api.js` so `AbortController` cancellations return `code: "ERR_CANCELED"` instead of `NETWORK_ERROR` under `React.StrictMode` (`13/13` E2E tests passed).
+  - **Stage 3:** Added Axios cancellation unit tests in `client/tests/api.test.js` (`56/56` client tests passed), expanded `p7-04-company-campaigns-api.test.js` real-DB test for multi-association `targetedAt` descending ordering, and added `server/tests/integration/p7-05-db-integration.test.js` (real MongoDB `/marketpulse_test` lifecycle + audience persistence/207/audit-failure tests).
+  - **Regression Results:** `lint`, `format:check`, `test:client` (`56/56`), `build:client`, `build:demo`, `test:e2e` (`13/13`), and all Phase 7 real-DB tests (`p7-03-db` `3/3`, `p7-04` `10/10`, `p7-05-db` `2/2`, `p2-db` `3/3`) passed.
+  - **Outstanding Non-Phase-7 `/marketpulse_test` Integration Failures:**
+    1. **P3 (`p3-db-integration.test.js`):** Leftover `"Zaveri"` company document in `/marketpulse_test` caused an unexpected listing result (`1` instead of `0`).
+    2. **P6 (`p6-db-integration.test.js`):** Duplicate `eventId: "evt_real_1"` (`E11000`) and immutable `Activity.deleteMany({})` pre-hook (`activity.model.js:154`) caused the P6 integration test failure.

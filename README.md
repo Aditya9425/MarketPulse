@@ -47,7 +47,9 @@ MarketPulse follows a **Modular Monolith** architecture with five major componen
 
 ## Database Overview
 
-Primary collections (to be implemented in subsequent tasks): `Users`, `Companies`, `Contacts`, `Leads`, `Activities`, `Campaigns`, `CampaignAccounts`, `Tasks`, `Notifications`, `RefreshTokens`, and `AuditLogs`.
+Implemented collections in MongoDB Atlas (`server/src/modules/*/*.model.js`): `Users`, `RefreshTokens`, `Invitations`, `AuditLogs`, `Companies`, `Contacts`, `Leads`, `Activities`, `Enquiries`, `Campaigns`, and `CampaignAccounts` (Option B soft-archival with `archivedAt` and partial unique active index `{ campaignId: 1, companyId: 1 }`).
+
+Planned for Phases 8–9: `Tasks`, `Notifications`.
 
 ## Project Structure
 
@@ -60,20 +62,24 @@ MarketPulse/
 │   │   ├── app/             # App.jsx, providers/ThemeProvider.jsx
 │   │   ├── components/      # common/ (LoadingState, ErrorState, ThemeToggle)
 │   │   ├── context/         # ThemeContext.js
-│   │   ├── hooks/           # useTheme.js
-│   │   ├── services/        # api.js (centralized Axios client + error normalization)
+│   │   ├── hooks/           # useAuth.js, useDebounce.js, usePermissions.js, useTheme.js
+│   │   ├── layouts/         # AuthLayout.jsx, DashboardLayout.jsx
+│   │   ├── modules/         # auth, audit, companies, contacts, leads, campaigns, dashboard, users
+│   │   ├── services/        # api.js (centralized Axios client, CSRF, single-flight refresh, error normalization)
 │   │   ├── styles/          # tokens.css, themes.css, globals.css, utilities.css
 │   │   └── main.jsx         # Entry point
-│   └── tests/               # Vitest + React Testing Library tests
-├── server/                  # Express modular monolith backend (scaffolded in P1-02)
+│   └── tests/               # Vitest + React Testing Library tests (10 files, 56 tests)
+├── server/                  # Express modular monolith backend
 │   ├── src/
-│   │   ├── config/          # env.js (Zod), database.js, cors.js, logger.js (Pino)
-│   │   ├── middleware/      # requestLogger.js, rateLimiter.js, notFound.js, errorHandler.js
-│   │   ├── modules/health/  # GET /api/v1/health (routes, controller, service)
-│   │   ├── utils/           # ApiError.js, ApiResponse.js, asyncHandler.js
+│   │   ├── config/          # env.js (Zod), database.js, cookies.js, cors.js, logger.js (Pino)
+│   │   ├── constants/       # activity.js, campaign.js, company.js, contact.js, lead.js, roles.js
+│   │   ├── middleware/      # authenticate, authorize, csrf, errorHandler, notFound, rateLimiter, requestLogger, validate
+│   │   ├── modules/         # activities, audit, auth, campaigns, companies, contacts, health, leads, scoring, tracking, users
+│   │   ├── services/        # authorization/ (ownership.service.js, campaignScope.service.js)
+│   │   ├── utils/           # ApiError, ApiResponse, asyncHandler, pagination, password, timezone, tokens
 │   │   ├── app.js           # Express app setup (isolated from server startup)
 │   │   └── server.js        # HTTP server, MongoDB connection, graceful shutdown
-│   └── tests/integration/   # Vitest + Supertest integration tests
+│   └── tests/               # Vitest + Supertest unit & integration tests (25 files)
 ├── demo-website/            # Jewellery ERP demo website (Phase 5: pages, consent, tracking SDK, theme toggle)
 │   ├── public/              # favicon.svg, brochures/aurelia-erp-brochure.pdf
 │   ├── src/
@@ -157,7 +163,7 @@ npm run test:e2e
 
 ## API & Database Documentation
 
-- API contracts and database schemas will be maintained in `docs/API_DOCUMENTATION.md` and `docs/DATABASE_DESIGN.md` as modules are implemented.
+- API contracts, database design, and RBAC details are maintained in [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md), [docs/openapi.yaml](docs/openapi.yaml), [docs/DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md), and [docs/SECURITY_AND_RBAC.md](docs/SECURITY_AND_RBAC.md).
 
 ## Deployment Information
 
@@ -171,11 +177,13 @@ npm run test:e2e
 - **Phase 3:** Company Management — **Completed** (`P3-01` through `P3-05.3` completed)
 - **Phase 4:** Contact & Lead Management — **Completed** (`P4-01` through `P4-06` completed)
 - **Phase 5:** Website Activity Tracking & Demo Website — **Completed** (`P5-01` through `P5-06` completed; scoring deferred to Phase 6 via approved Phase 0 Scoring Addendum)
-- **Phases 6–10:** Buying-Intent Scoring, Campaigns, Analytics, Tasks/Notifications, Release Verification — **Pending**
+- **Phase 6:** Buying-Intent Scoring Engine (`SCORE-01`, Option A, Admin recalculation & bounded recovery) — **Completed**
+- **Phase 7:** Marketing Campaign Management (`P7-01` & `P7-02` committed; `P7-03`, `P7-04.1`–`P7-04.4`, and `P7-05` Stages 1–3 implemented & tested locally — uncommitted)
+- **Phases 8–10:** Standalone Analytics Dashboards, Tasks & Socket.IO Notifications, Release Verification — **Planned**
 
 ## Known Limitations
 
-- **Phase 6 Scoring Deferred:** Under the approved Phase 0 Scoring Addendum, Phase 5 persists `Activities` with `pointsAwarded: 0` and `processingStatus: "pending_scoring"`, leaving `Company.intentScore` unchanged until Phase 6 implements the deterministic scoring engine.
 - **Unmatched / Ambiguous Enquiries:** Preserved safely in `Enquiries` (`companyId: null`); a manual review/conversion UI is deferred.
-- **Real-DB MongoDB Integration Tests:** `p2-db-integration.test.js` (3 tests) and `p3-db-integration.test.js` (1 test) are skipped locally when `TEST_MONGODB_URI` is unset, and Phase 5 transaction/index recovery tests currently run against mocked Mongoose models rather than a live replica-set `mongod`.
-- **Deferred Modules:** Marketing Manager positive campaign-scoped tests, Tasks/Reminders, and Notifications/Socket.IO are deferred to Phases 7–9 per the approved roadmap.
+- **Real-DB MongoDB Integration Tests:** `TEST_MONGODB_URI` is required to run the 5 real-DB suites (`p2`, `p3`, `p6`, `p7-03`, `p7-04`, `p7-05`). Pre-existing `p3-db-integration.test.js` and `p6-db-integration.test.js` have test-isolation/immutable-cleanup failures against `/marketpulse_test` (non-Phase-7).
+- **CI `npm audit`:** Fails under Mongoose 8 / MongoDB driver 6; controlled Mongoose 9 upgrade is deferred by project decision.
+- **Deferred Modules:** Standalone Phase 8 analytics dashboards, Phase 9 Tasks/Reminders, and persistent Notifications/Socket.IO are not yet implemented.

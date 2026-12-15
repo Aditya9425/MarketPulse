@@ -1596,3 +1596,13 @@ MarketPulse needed to capture real visitor engagement from its designated jewell
 - **Option B Historical `CampaignAccount` Preservation & `ANA-02` Windows:** `CampaignAccount` uses `archivedAt: Date | null` with a partial unique index `{ campaignId: 1, companyId: 1 }` (`partialFilterExpression: { archivedAt: null }`). Removing a company sets `archivedAt` instead of deleting the row; re-adding inserts a fresh document with a new `targetedAt` so each document models a distinct attribution window `[targetedAt, min(archivedAt, campaignEndExclusive))`.
 - **Idempotent Audience, Partial-Failure Accuracy & `CAMP-01` Target Threshold:** `addCompaniesToAudience` handles `{ campaignId, companyId }` `E11000` duplicates idempotently, records `CAMPAIGN_AUDIENCE_UPDATED` on mid-batch failures only for actually-persisted additions (`partialFailure: true`) while rethrowing the error, and `checkAndRecordTargetReached` records `CAMPAIGN_TARGET_REACHED` with `deduplicationKey: CAMPAIGN_TARGET_REACHED:<campaignId>` and `throwOnError: true`.
 - **Marketing Manager Campaign-Scoped Access:** Verified end-to-end via `campaignScope.service.js` (`archivedAt: null` on both `Campaign` and `CampaignAccount`) across `/companies`, `/companies/:id`, `/companies/:id/activities`, `/contacts`, and `/contacts/:id`.
+
+---
+
+## Task P7-03: Campaign Analytics & `ANA-02` Attribution Service (`2026-12-14`)
+
+### 1. Core Design & Business Rules
+
+- **Aggregation-Based `ANA-02` Attribution (`campaignAnalytics.service.js`):** Evaluates all `CampaignAccount` periods `[targetedAt, min(archivedAt, campaignEndExclusive))` (intersected with optional `BUSINESS_TIMEZONE` `from`/`to` bounds) using `Contact.aggregate`, `Enquiry.aggregate`, and `Lead.aggregate` without loading full collections or N+1 queries.
+- **No Double-Counting & Multi-Campaign Attribution:** Matching `Enquiry` (`companyId !== null`, no `archivedAt` field on `Enquiry`) and `Lead` (`archivedAt: null`, manual + enquiry-generated) via `$or` of per-period `{ companyId, timestamp }` predicates in a single aggregation per collection guarantees each record is counted at most once per campaign while allowing attribution across multiple qualifying campaigns.
+- **Lead-Cohort Conversion Rate:** `convertedLeads / eligibleLeadsCreated * 100` (2-decimal rounding, `0` when `eligibleLeadsCreated === 0`), alongside `leadsByStatus` across all 7 `LEAD-01` statuses and `targetedContactCount` (active contacts on currently active associated companies).
