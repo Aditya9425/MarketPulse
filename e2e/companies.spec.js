@@ -361,9 +361,11 @@ test.describe("MarketPulse Company Management E2E", () => {
     await expect(page.getByRole("button", { name: /edit zaveri heritage jewels/i })).toBeVisible();
 
     // Verify Dark & Light theme on /companies
-    await page.getByRole("button", { name: /use dark theme/i }).click();
+    await page.getByRole("button", { name: /appearance preference:/i }).click();
+    await page.getByRole("menuitemradio", { name: /^dark$/i }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await page.getByRole("button", { name: /use light theme/i }).click();
+    await page.getByRole("button", { name: /appearance preference:/i }).click();
+    await page.getByRole("menuitemradio", { name: /^light$/i }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
     // Verify Desktop, Tablet, and Mobile viewports render without page-level horizontal overflow

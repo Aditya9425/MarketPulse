@@ -3,6 +3,17 @@ export function getApiBaseUrl() {
   return String(raw).replace(/\/+$/, "");
 }
 
+function buildTrackingHeaders() {
+  const headers = {
+    "Content-Type": "application/json"
+  };
+  const siteKey = import.meta.env?.VITE_TRACKING_SITE_KEY;
+  if (siteKey) {
+    headers["X-MarketPulse-Site-Key"] = String(siteKey);
+  }
+  return headers;
+}
+
 /**
  * Parse HTTP Retry-After header (integer seconds or HTTP-date) into milliseconds.
  * Enforces a minimum delay of 1000 ms and never returns less than the server-requested delay.
@@ -41,9 +52,7 @@ export async function postTrackingEvent(payload, { signal } = {}) {
   const apiBase = getApiBaseUrl();
   const response = await fetch(`${apiBase}/tracking/events`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
+    headers: buildTrackingHeaders(),
     body: JSON.stringify(payload),
     keepalive: true,
     signal
@@ -65,17 +74,18 @@ export async function postEnquiry(payload, { signal } = {}) {
   const apiBase = getApiBaseUrl();
   const response = await fetch(`${apiBase}/tracking/enquiries`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json"
-    },
+    headers: buildTrackingHeaders(),
     body: JSON.stringify(payload),
     signal
   });
 
   const body = await parseJsonSafe(response);
+  const retryAfterMs =
+    response.status === 429 ? parseRetryAfterMs(response.headers?.get?.("Retry-After")) : null;
   return {
     ok: response.ok,
     status: response.status,
+    retryAfterMs,
     body
   };
 }

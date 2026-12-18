@@ -1,29 +1,81 @@
 :root {
-  --bg-primary: #fafafa;
+  --bg-primary: #f6f6f8;
   --bg-secondary: #ffffff;
+  --bg-elevated: #f1f1f4;
   --bg-muted: #f4f4f5;
+  --surface-shell: #ffffff;
   --text-primary: #09090b;
-  --text-secondary: #71717a;
+  --text-secondary: #52525b;
+  --text-muted: #71717a;
   --border-color: #e4e4e7;
-  --accent-color: #18181b;
+  --border-subtle: rgba(9, 9, 11, 0.08);
+  --accent-color: #09090b;
   --accent-contrast: #fafafa;
-  --glass-bg: rgba(255, 255, 255, 0.78);
-  --glass-border: rgba(228, 228, 231, 0.85);
-  --focus-ring: rgba(24, 24, 27, 0.25);
+  --glass-bg: #ffffff;
+  --glass-border: #e4e4e7;
+  --focus-ring: rgba(9, 9, 11, 0.25);
+
+  /* Semantic badge & chart tokens */
+  --badge-success-bg: rgba(22, 163, 74, 0.12);
+  --badge-success-border: rgba(22, 163, 74, 0.25);
+  --badge-success-text: #15803d;
+  --badge-danger-bg: rgba(220, 38, 38, 0.1);
+  --badge-danger-border: rgba(220, 38, 38, 0.25);
+  --badge-danger-text: #b91c1c;
+  --badge-warning-bg: rgba(214, 168, 75, 0.14);
+  --badge-warning-border: rgba(214, 168, 75, 0.35);
+  --badge-warning-text: #92600e;
+  --badge-neutral-bg: #f1f1f4;
+  --badge-neutral-border: #e4e4e7;
+  --badge-neutral-text: #52525b;
+
+  --chart-bar-primary-start: #18181b;
+  --chart-bar-primary-end: #52525b;
+  --chart-bar-secondary-start: #3f3f46;
+  --chart-bar-secondary-end: #71717a;
+  --chart-line-stroke: #18181b;
+  --chart-grid-stroke: rgba(9, 9, 11, 0.08);
+
   color-scheme: light;
 }
 
 [data-theme="dark"] {
   --bg-primary: #09090b;
-  --bg-secondary: #18181b;
-  --bg-muted: #27272a;
+  --bg-secondary: #121215;
+  --bg-elevated: #1b1b1f;
+  --bg-muted: #18181b;
+  --surface-shell: #09090b;
   --text-primary: #fafafa;
   --text-secondary: #a1a1aa;
-  --border-color: #3f3f46;
+  --text-muted: #71717a;
+  --border-color: rgba(255, 255, 255, 0.1);
+  --border-subtle: rgba(255, 255, 255, 0.07);
   --accent-color: #fafafa;
   --accent-contrast: #09090b;
-  --glass-bg: rgba(17, 17, 19, 0.78);
-  --glass-border: rgba(63, 63, 70, 0.75);
+  --glass-bg: #09090b;
+  --glass-border: rgba(255, 255, 255, 0.08);
   --focus-ring: rgba(250, 250, 250, 0.3);
+
+  /* Semantic badge & chart tokens */
+  --badge-success-bg: rgba(34, 197, 94, 0.14);
+  --badge-success-border: rgba(34, 197, 94, 0.25);
+  --badge-success-text: #4ade80;
+  --badge-danger-bg: rgba(239, 68, 68, 0.14);
+  --badge-danger-border: rgba(239, 68, 68, 0.25);
+  --badge-danger-text: #f87171;
+  --badge-warning-bg: rgba(214, 168, 75, 0.14);
+  --badge-warning-border: rgba(214, 168, 75, 0.28);
+  --badge-warning-text: #d6a84b;
+  --badge-neutral-bg: #1b1b1f;
+  --badge-neutral-border: rgba(255, 255, 255, 0.08);
+  --badge-neutral-text: #a1a1aa;
+
+  --chart-bar-primary-start: #f4f4f5;
+  --chart-bar-primary-end: #71717a;
+  --chart-bar-secondary-start: #d4d4d8;
+  --chart-bar-secondary-end: #52525b;
+  --chart-line-stroke: #f4f4f5;
+  --chart-grid-stroke: rgba(255, 255, 255, 0.07);
+
   color-scheme: dark;
 }

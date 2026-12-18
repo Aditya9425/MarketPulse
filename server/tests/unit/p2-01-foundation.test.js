@@ -67,7 +67,15 @@ describe("P2-01 Authentication & RBAC Foundation", () => {
       JWT_ACCESS_SECRET: "a".repeat(32),
       JWT_REFRESH_SECRET: "b".repeat(32),
       COOKIE_SECURE: "true",
-      COOKIE_SAME_SITE: "strict"
+      COOKIE_SAME_SITE: "strict",
+      TRUST_PROXY: "1",
+      TRACKING_SITE_KEY: "site_prod_123456",
+      TURNSTILE_ENABLED: "true",
+      TURNSTILE_SECRET_KEY: "0x4AAAAAAA_REAL_PROD_SECRET",
+      TURNSTILE_ALLOWED_HOSTNAMES: "aurelia.example.com",
+      ENQUIRY_PAYLOAD_HMAC_ACTIVE_KEY_ID: "k1",
+      ENQUIRY_PAYLOAD_HMAC_KEYS: `k1:${"x".repeat(32)}`,
+      RATE_LIMIT_HMAC_SECRET: "z".repeat(32)
     };
 
     it("accepts valid production configuration with distinct 32+ char secrets", () => {

@@ -1,9 +1,9 @@
 export function IntentBadge({ score = 0, classification = "Low" }) {
-  let badgeClass = "mp-badge";
+  let badgeClass = "mp-intent-pill mp-intent-pill-low";
   if (classification === "High") {
-    badgeClass = "mp-badge mp-badge-success";
+    badgeClass = "mp-intent-pill mp-intent-pill-high";
   } else if (classification === "Medium") {
-    badgeClass = "mp-badge mp-badge-warning";
+    badgeClass = "mp-intent-pill mp-intent-pill-medium";
   }
 
   return (

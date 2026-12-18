@@ -7,6 +7,7 @@ import { ThemeProvider } from "../src/app/providers/ThemeProvider.jsx";
 import { AppRoutes } from "../src/app/router.jsx";
 import * as authService from "../src/modules/auth/auth.service.js";
 import * as companiesService from "../src/modules/companies/companies.service.js";
+import { buildCompaniesCsv } from "../src/modules/companies/exportCompaniesCsv.js";
 import * as usersService from "../src/modules/users/users.service.js";
 
 function renderApp(initialRoute = "/companies") {
@@ -495,5 +496,120 @@ describe("Companies Management Frontend (RTL)", () => {
     expect(
       screen.queryByRole("button", { name: /archive zaveri heritage jewels/i })
     ).not.toBeInTheDocument();
+  });
+
+  it("supports bulk selection, indeterminate checkbox, assign, status partial failures, bulk archive, pagination clear, and CSV export", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(authService, "getCurrentUser").mockResolvedValue(ADMIN_USER);
+
+    const SECOND_COMPANY = {
+      ...SAMPLE_COMPANIES[0],
+      _id: "6751a2b3c4d5e6f7a8b9d002",
+      name: 'Kalyan "Royal", Jewels',
+      industry: "Jewellery\nWholesale",
+      website: "https://kalyan.example.com",
+      status: "Prospect",
+      intentScore: 45,
+      intentClassification: "Low",
+      assignedTo: null
+    };
+
+    vi.spyOn(companiesService, "listCompanies").mockResolvedValue({
+      companies: [SAMPLE_COMPANIES[0], SECOND_COMPANY],
+      meta: { page: 1, limit: 20, total: 4, totalPages: 2 }
+    });
+    vi.spyOn(usersService, "listAssignableUsers").mockResolvedValue([
+      {
+        _id: SALES_REP_USER.id,
+        firstName: "Neha",
+        lastName: "Rep",
+        role: "sales_representative"
+      }
+    ]);
+    const assignSpy = vi.spyOn(companiesService, "assignCompany").mockResolvedValue({});
+    const updateSpy = vi
+      .spyOn(companiesService, "updateCompany")
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error("Status locked"));
+    const archiveSpy = vi.spyOn(companiesService, "archiveCompany").mockResolvedValue({});
+
+    renderApp("/companies");
+    await screen.findByText("Zaveri Heritage Jewels");
+
+    // Toolbar is hidden when nothing is selected
+    expect(screen.queryByRole("region", { name: /bulk actions/i })).not.toBeInTheDocument();
+
+    // Select one row -> indeterminate header checkbox & toolbar visible
+    const firstCheckbox = screen.getByRole("checkbox", { name: /select zaveri heritage jewels/i });
+    const headerCheckbox = screen.getByRole("checkbox", { name: /select all visible companies/i });
+    await user.click(firstCheckbox);
+
+    expect(headerCheckbox.indeterminate).toBe(true);
+    expect(screen.getByRole("region", { name: /bulk actions/i })).toBeInTheDocument();
+    expect(screen.getByText(/1 company selected on this page/i)).toBeInTheDocument();
+
+    // Select all visible rows
+    await user.click(headerCheckbox);
+    expect(headerCheckbox.checked).toBe(true);
+    expect(headerCheckbox.indeterminate).toBe(false);
+    expect(screen.getByText(/2 companies selected on this page/i)).toBeInTheDocument();
+
+    // Bulk Assign Sales Rep
+    await user.click(screen.getByRole("button", { name: /assign sales rep/i }));
+    const assignDialog = screen.getByRole("dialog");
+    expect(assignDialog).toHaveTextContent(/2 selected companies/i);
+    await user.selectOptions(
+      within(assignDialog).getByLabelText(/sales representative/i),
+      SALES_REP_USER.id
+    );
+    await user.click(within(assignDialog).getByRole("button", { name: /^confirm$/i }));
+
+    await waitFor(() => expect(assignSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/assigned 2 companies\./i)).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /bulk actions/i })).not.toBeInTheDocument();
+
+    // Select all again -> Bulk Change Account Status with partial failure
+    await user.click(screen.getByRole("checkbox", { name: /select all visible companies/i }));
+    await user.click(screen.getByRole("button", { name: /change account status/i }));
+    const statusDialog = screen.getByRole("dialog");
+    await user.selectOptions(
+      within(statusDialog).getByLabelText(/new account status/i),
+      "Customer"
+    );
+    await user.click(within(statusDialog).getByRole("button", { name: /confirm status change/i }));
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalledTimes(2));
+    expect(
+      await screen.findByText(/partially completed: 1 succeeded, 1 failed/i)
+    ).toBeInTheDocument();
+
+    // Select all again -> Bulk Archive confirmation
+    await user.click(screen.getByRole("checkbox", { name: /select all visible companies/i }));
+    await user.click(screen.getByRole("button", { name: /archive selected/i }));
+    const archiveDialog = screen.getByRole("dialog");
+    expect(archiveDialog).toHaveTextContent(/archive 2 selected companies\?/i);
+    await user.click(within(archiveDialog).getByRole("button", { name: /archive companies/i }));
+
+    await waitFor(() => expect(archiveSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText(/archived 2 companies\./i)).toBeInTheDocument();
+
+    // Selecting row and paginating clears selection
+    await user.click(screen.getByRole("checkbox", { name: /select zaveri heritage jewels/i }));
+    expect(screen.getByRole("region", { name: /bulk actions/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^next$/i }));
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: /bulk actions/i })).not.toBeInTheDocument()
+    );
+
+    // Clear Selection button hides toolbar
+    await user.click(screen.getByRole("checkbox", { name: /select zaveri heritage jewels/i }));
+    await user.click(screen.getByRole("button", { name: /clear selection/i }));
+    expect(screen.queryByRole("region", { name: /bulk actions/i })).not.toBeInTheDocument();
+
+    // CSV escaping check (commas, quotes, newlines)
+    const csv = buildCompaniesCsv([SECOND_COMPANY]);
+    expect(csv).toContain('"Kalyan ""Royal"", Jewels"');
+    expect(csv).toContain('"Jewellery\nWholesale"');
+    expect(csv).not.toContain(SECOND_COMPANY._id);
   });
 });

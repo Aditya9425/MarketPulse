@@ -10,6 +10,43 @@ if (process.env.NODE_ENV !== "test" && fs.existsSync(rootEnvPath)) {
 
 const TEST_ACCESS_SECRET = "marketpulse-test-access-secret-minimum-32-chars";
 const TEST_REFRESH_SECRET = "marketpulse-test-refresh-secret-minimum-32-chars";
+const TEST_ENQUIRY_HMAC_SECRET = "marketpulse-test-enquiry-hmac-secret-min-32-chars";
+const TEST_RATE_LIMIT_HMAC_SECRET = "marketpulse-test-rate-limit-hmac-secret-32chars";
+const CLOUDFLARE_DUMMY_SECRET_PREFIXES = [
+  "1x00000000000000000000",
+  "2x00000000000000000000",
+  "3x00000000000000000000"
+];
+
+function parseTrustProxy(raw) {
+  if (raw === undefined || raw === null || raw === "" || raw === "false" || raw === "0") {
+    return false;
+  }
+  if (raw === "true") {
+    return "__INVALID_TRUE__";
+  }
+  if (/^\d+$/.test(String(raw).trim())) {
+    return Number(String(raw).trim());
+  }
+  return String(raw).trim();
+}
+
+function parseHmacKeys(raw) {
+  const map = {};
+  if (!raw || typeof raw !== "string") return map;
+  for (const entry of raw.split(",")) {
+    const trimmed = entry.trim();
+    if (!trimmed) continue;
+    const colonIdx = trimmed.indexOf(":");
+    if (colonIdx <= 0) continue;
+    const keyId = trimmed.slice(0, colonIdx).trim();
+    const secret = trimmed.slice(colonIdx + 1).trim();
+    if (keyId && secret) {
+      map[keyId] = secret;
+    }
+  }
+  return map;
+}
 
 const envSchema = z
   .object({
@@ -45,7 +82,22 @@ const envSchema = z
     ADMIN_BOOTSTRAP_EMAIL: z.string().trim().optional(),
     ADMIN_BOOTSTRAP_PASSWORD: z.string().optional(),
     ADMIN_BOOTSTRAP_FIRST_NAME: z.string().trim().default("System"),
-    ADMIN_BOOTSTRAP_LAST_NAME: z.string().trim().default("Admin")
+    ADMIN_BOOTSTRAP_LAST_NAME: z.string().trim().default("Admin"),
+    TRUST_PROXY: z.string().trim().optional().default("false"),
+    TRACKING_SITE_KEY: z.string().trim().optional().default(""),
+    TURNSTILE_ENABLED: z
+      .enum(["true", "false"])
+      .optional()
+      .default("false")
+      .transform((value) => value === "true"),
+    TURNSTILE_SECRET_KEY: z.string().trim().optional().default(""),
+    TURNSTILE_ALLOWED_HOSTNAMES: z.string().trim().optional().default(""),
+    TURNSTILE_EXPECTED_ACTION: z.string().trim().min(1).default("enquiry_submit"),
+    ENQUIRY_IP_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().min(1000).default(900000),
+    ENQUIRY_IP_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(15),
+    ENQUIRY_PAYLOAD_HMAC_ACTIVE_KEY_ID: z.string().trim().min(1).default("k1"),
+    ENQUIRY_PAYLOAD_HMAC_KEYS: z.string().trim().optional().default(""),
+    RATE_LIMIT_HMAC_SECRET: z.string().trim().optional().default("")
   })
   .superRefine((data, ctx) => {
     const uri = data.MONGODB_URI;
@@ -102,12 +154,106 @@ const envSchema = z
         message: "COOKIE_SECURE must be true when COOKIE_SAME_SITE is none"
       });
     }
+
+    const parsedTrustProxy = parseTrustProxy(data.TRUST_PROXY);
+    if (parsedTrustProxy === "__INVALID_TRUE__") {
+      ctx.addIssue({
+        code: "custom",
+        path: ["TRUST_PROXY"],
+        message:
+          "TRUST_PROXY cannot be 'true'; specify 'false', an integer hop count, or explicit subnets"
+      });
+    }
+
+    if (data.NODE_ENV === "production") {
+      if (!data.TURNSTILE_ENABLED) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["TURNSTILE_ENABLED"],
+          message: "TURNSTILE_ENABLED must be true in production"
+        });
+      }
+      if (!data.TURNSTILE_SECRET_KEY) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["TURNSTILE_SECRET_KEY"],
+          message: "TURNSTILE_SECRET_KEY is required in production"
+        });
+      } else if (
+        CLOUDFLARE_DUMMY_SECRET_PREFIXES.some((p) => data.TURNSTILE_SECRET_KEY.startsWith(p))
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["TURNSTILE_SECRET_KEY"],
+          message: "TURNSTILE_SECRET_KEY cannot use Cloudflare dummy test keys in production"
+        });
+      }
+      if (!data.TRACKING_SITE_KEY || data.TRACKING_SITE_KEY.length < 8) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["TRACKING_SITE_KEY"],
+          message: "TRACKING_SITE_KEY (>= 8 chars) is required in production"
+        });
+      }
+      const allowedHosts = (
+        data.TURNSTILE_ALLOWED_HOSTNAMES || new URL(data.DEMO_WEBSITE_URL).hostname
+      )
+        .split(",")
+        .map((h) => h.trim().toLowerCase())
+        .filter(Boolean);
+      if (
+        allowedHosts.length === 0 ||
+        allowedHosts.includes("localhost") ||
+        allowedHosts.includes("example.com")
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["TURNSTILE_ALLOWED_HOSTNAMES"],
+          message:
+            "TURNSTILE_ALLOWED_HOSTNAMES must contain real production hostnames (not localhost or example.com)"
+        });
+      }
+      const hmacKeys = parseHmacKeys(data.ENQUIRY_PAYLOAD_HMAC_KEYS);
+      const activeSecret = hmacKeys[data.ENQUIRY_PAYLOAD_HMAC_ACTIVE_KEY_ID];
+      if (!activeSecret || activeSecret.length < 32) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ENQUIRY_PAYLOAD_HMAC_KEYS"],
+          message:
+            "ENQUIRY_PAYLOAD_HMAC_KEYS must include ENQUIRY_PAYLOAD_HMAC_ACTIVE_KEY_ID with >= 32 char secret in production"
+        });
+      }
+      if (!data.RATE_LIMIT_HMAC_SECRET || data.RATE_LIMIT_HMAC_SECRET.length < 32) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["RATE_LIMIT_HMAC_SECRET"],
+          message: "RATE_LIMIT_HMAC_SECRET (>= 32 chars) is required in production"
+        });
+      }
+    }
   })
-  .transform((data) => ({
-    ...data,
-    JWT_ACCESS_SECRET: data.JWT_ACCESS_SECRET || TEST_ACCESS_SECRET,
-    JWT_REFRESH_SECRET: data.JWT_REFRESH_SECRET || TEST_REFRESH_SECRET
-  }));
+  .transform((data) => {
+    const parsedHmacMap = parseHmacKeys(data.ENQUIRY_PAYLOAD_HMAC_KEYS);
+    const hmacKeyMap =
+      Object.keys(parsedHmacMap).length > 0
+        ? parsedHmacMap
+        : { [data.ENQUIRY_PAYLOAD_HMAC_ACTIVE_KEY_ID]: TEST_ENQUIRY_HMAC_SECRET };
+    const defaultHost = new URL(data.DEMO_WEBSITE_URL).hostname.toLowerCase();
+    const allowedHostnames = (data.TURNSTILE_ALLOWED_HOSTNAMES || defaultHost)
+      .split(",")
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean);
+
+    return {
+      ...data,
+      TRUST_PROXY: parseTrustProxy(data.TRUST_PROXY),
+      TURNSTILE_ALLOWED_HOSTNAMES_LIST: allowedHostnames,
+      ENQUIRY_PAYLOAD_HMAC_KEY_MAP: hmacKeyMap,
+      RATE_LIMIT_HMAC_SECRET: data.RATE_LIMIT_HMAC_SECRET || TEST_RATE_LIMIT_HMAC_SECRET,
+      JWT_ACCESS_SECRET: data.JWT_ACCESS_SECRET || TEST_ACCESS_SECRET,
+      JWT_REFRESH_SECRET: data.JWT_REFRESH_SECRET || TEST_REFRESH_SECRET
+    };
+  });
 
 /**
  * Validate and parse environment variables using Zod.

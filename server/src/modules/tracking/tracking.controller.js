@@ -8,15 +8,17 @@ export const ingestEvent = asyncHandler(async (req, res) => {
     req
   });
 
+  const publicPayload = {
+    eventId: activity?.eventId || req.validated.body.eventId,
+    accepted: true,
+    duplicate: Boolean(duplicate)
+  };
+
   if (duplicate) {
-    return res
-      .status(200)
-      .json(new ApiResponse({ ...activity, duplicate: true }, "Activity already recorded"));
+    return res.status(200).json(new ApiResponse(publicPayload, "Activity already recorded"));
   }
 
-  return res
-    .status(201)
-    .json(new ApiResponse({ ...activity, duplicate: false }, "Activity recorded"));
+  return res.status(201).json(new ApiResponse(publicPayload, "Activity recorded"));
 });
 
 export const ingestEnquiry = asyncHandler(async (req, res) => {
@@ -25,9 +27,15 @@ export const ingestEnquiry = asyncHandler(async (req, res) => {
     req
   });
 
+  const publicPayload = {
+    eventId: result.eventId,
+    accepted: true,
+    duplicate: Boolean(result.duplicate)
+  };
+
   if (result.duplicate) {
-    return res.status(200).json(new ApiResponse(result, "Enquiry already submitted"));
+    return res.status(200).json(new ApiResponse(publicPayload, "Enquiry already submitted"));
   }
 
-  return res.status(201).json(new ApiResponse(result, "Enquiry submitted successfully"));
+  return res.status(201).json(new ApiResponse(publicPayload, "Enquiry submitted successfully"));
 });

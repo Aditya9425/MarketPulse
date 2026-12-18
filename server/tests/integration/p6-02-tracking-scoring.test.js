@@ -312,12 +312,13 @@ describe("P6-02 Tracking-to-Scoring Integration & Recovery", () => {
     });
 
     expect(res.status).toBe(201);
-    expect(res.body.data).toMatchObject({
+    expect(res.body.data).toEqual({
       eventId: "evt_anon_browse_1",
-      processingStatus: ACTIVITY_PROCESSING_STATUSES.SCORED,
-      pointsAwarded: 0,
+      accepted: true,
       duplicate: false
     });
+    expect(activityStore[0].processingStatus).toBe(ACTIVITY_PROCESSING_STATUSES.SCORED);
+    expect(activityStore[0].pointsAwarded).toBe(0);
     expect(companyStore[0].intentScore).toBe(0);
     expect(companyStore[0].intentClassification).toBe(INTENT_CLASSIFICATIONS.LOW);
   });
@@ -329,7 +330,12 @@ describe("P6-02 Tracking-to-Scoring Integration & Recovery", () => {
       .send({ ...baseEnquiry, eventId: "evt_enq_matched_1" });
 
     expect(matched.status).toBe(201);
-    expect(matched.body.data.matchStatus).toBe(ENQUIRY_MATCH_STATUSES.MATCHED);
+    expect(matched.body.data).toEqual({
+      eventId: "evt_enq_matched_1",
+      accepted: true,
+      duplicate: false
+    });
+    expect(enquiryStore[0].matchStatus).toBe(ENQUIRY_MATCH_STATUSES.MATCHED);
     expect(activityStore[0].pointsAwarded).toBe(30);
     expect(activityStore[0].processingStatus).toBe(ACTIVITY_PROCESSING_STATUSES.SCORED);
     expect(companyStore[0].intentScore).toBe(30);
@@ -345,7 +351,12 @@ describe("P6-02 Tracking-to-Scoring Integration & Recovery", () => {
       });
 
     expect(unmatched.status).toBe(201);
-    expect(unmatched.body.data.matchStatus).toBe(ENQUIRY_MATCH_STATUSES.UNMATCHED);
+    expect(unmatched.body.data).toEqual({
+      eventId: "evt_enq_unmatched_1",
+      accepted: true,
+      duplicate: false
+    });
+    expect(enquiryStore[1].matchStatus).toBe(ENQUIRY_MATCH_STATUSES.UNMATCHED);
     expect(activityStore[1].pointsAwarded).toBe(0);
     expect(activityStore[1].processingStatus).toBe(ACTIVITY_PROCESSING_STATUSES.SCORED);
     expect(companyStore[0].intentScore).toBe(30);

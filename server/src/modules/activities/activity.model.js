@@ -136,6 +136,15 @@ const activitySchema = new mongoose.Schema(
     scoredAt: {
       type: Date,
       default: null
+    },
+    cooldownClaimState: {
+      type: String,
+      enum: ["none", "claimed", "superseded", "completed", "not_applicable"],
+      default: "none"
+    },
+    scoringGenerationPending: {
+      type: Boolean,
+      default: false
     }
   },
   {
@@ -148,6 +157,10 @@ activitySchema.index({ companyId: 1, occurredAt: -1 });
 activitySchema.index({ visitorId: 1, sessionId: 1 });
 activitySchema.index({ eventType: 1, occurredAt: -1 });
 activitySchema.index({ processingStatus: 1, companyId: 1, occurredAt: 1 });
+activitySchema.index(
+  { scoringGenerationPending: 1 },
+  { partialFilterExpression: { scoringGenerationPending: true } }
+);
 
 for (const op of ["deleteOne", "deleteMany", "findOneAndDelete"]) {
   activitySchema.pre(op, function preventActivityDeletion() {

@@ -30,14 +30,21 @@ describe("ThemeProvider & System/Light/Dark Appearance", () => {
   });
 
   it("defaults to system preference and responds live to OS theme changes", async () => {
+    const user = userEvent.setup();
     render(<App />);
 
-    expect(await screen.findByRole("button", { name: /use system theme/i })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    const trigger = await screen.findByRole("button", { name: /appearance preference: system/i });
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
+
+    await user.click(trigger);
+    expect(screen.getByRole("menuitemradio", { name: /^system$/i })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu", { name: /theme options/i })).not.toBeInTheDocument();
 
     // Simulate OS switching to dark mode
     act(() => {
@@ -54,28 +61,32 @@ describe("ThemeProvider & System/Light/Dark Appearance", () => {
 
     render(<App />);
 
-    expect(await screen.findByRole("button", { name: /use dark theme/i })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    expect(
+      await screen.findByRole("button", { name: /appearance preference: dark/i })
+    ).toBeInTheDocument();
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 
-  it("switches between system, dark, and light themes and persists selection", async () => {
+  it("switches between system, dark, and light themes via dropdown and persists selection", async () => {
     const user = userEvent.setup();
     render(<App />);
 
-    const darkButton = await screen.findByRole("button", { name: /use dark theme/i });
-    await user.click(darkButton);
+    await user.click(await screen.findByRole("button", { name: /appearance preference: system/i }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^dark$/i }));
 
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
-    expect(darkButton).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("button", { name: /appearance preference: dark/i })
+    ).toBeInTheDocument();
 
-    const lightButton = screen.getByRole("button", { name: /use light theme/i });
-    await user.click(lightButton);
+    await user.click(screen.getByRole("button", { name: /appearance preference: dark/i }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^light$/i }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("light");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+    expect(
+      screen.getByRole("button", { name: /appearance preference: light/i })
+    ).toBeInTheDocument();
   });
 
   it("renders accessible LoadingState and ErrorState with retry callback", async () => {

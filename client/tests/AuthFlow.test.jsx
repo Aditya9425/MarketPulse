@@ -346,4 +346,40 @@ describe("P2-03 Frontend Authentication, RBAC & Protected Routes", () => {
       await screen.findByRole("heading", { name: /sign in to marketpulse/i })
     ).toBeInTheDocument();
   });
+
+  it("opens logout confirmation dialog from account menu, preserves session on cancel, and logs out on confirm", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(authService, "getCurrentUser").mockResolvedValue({
+      id: "u1",
+      firstName: "Aarav",
+      lastName: "Shah",
+      email: "admin@marketpulse.test",
+      role: "admin",
+      isActive: true
+    });
+    const logoutSpy = vi.spyOn(authService, "logout").mockResolvedValue({});
+
+    renderApp("/dashboard");
+
+    const avatarBtn = await screen.findByRole("button", { name: /account menu/i });
+    await user.click(avatarBtn);
+
+    await user.click(screen.getByRole("menuitem", { name: /sign out/i }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent(/sign out of marketpulse\?/i);
+    expect(logoutSpy).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /^cancel$/i }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(logoutSpy).not.toHaveBeenCalled();
+
+    await user.click(avatarBtn);
+    await user.click(screen.getByRole("menuitem", { name: /sign out/i }));
+    await user.click(screen.getByRole("button", { name: /^sign out$/i }));
+
+    await waitFor(() => expect(logoutSpy).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByRole("heading", { name: /sign in to marketpulse/i })
+    ).toBeInTheDocument();
+  });
 });

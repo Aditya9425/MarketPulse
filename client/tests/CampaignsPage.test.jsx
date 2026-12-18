@@ -281,8 +281,8 @@ describe("Campaigns Management Frontend (P7-04.2 RTL)", () => {
     renderApp("/campaigns");
 
     expect(await screen.findByRole("link", { name: "Campaigns" })).toBeInTheDocument();
-    const darkBtn = screen.getByRole("button", { name: "Use dark theme" });
-    await user.click(darkBtn);
+    await user.click(screen.getByRole("button", { name: /appearance preference:/i }));
+    await user.click(screen.getByRole("menuitemradio", { name: /^dark$/i }));
     expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
   });
 });

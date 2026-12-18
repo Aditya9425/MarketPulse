@@ -78,6 +78,15 @@ const companySchema = new mongoose.Schema(
       ref: "User",
       default: null
     },
+    scoringGeneration: {
+      type: Number,
+      default: 0,
+      min: 0
+    },
+    scoringDirty: {
+      type: Boolean,
+      default: false
+    },
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -101,6 +110,10 @@ companySchema.index({ companySize: 1 });
 companySchema.index({ intentScore: -1 });
 companySchema.index({ assignedTo: 1 });
 companySchema.index({ archivedAt: 1, status: 1 });
+companySchema.index(
+  { scoringDirty: 1, updatedAt: 1 },
+  { partialFilterExpression: { scoringDirty: true } }
+);
 
 const Company = mongoose.model("Company", companySchema);
 

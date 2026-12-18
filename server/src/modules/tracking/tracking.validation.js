@@ -139,6 +139,7 @@ export const trackEnquirySchema = z
       })
       .optional()
       .default(""),
-    message: z.string().trim().min(1).max(2000)
+    message: z.string().trim().min(1).max(2000),
+    turnstileToken: z.string().trim().max(4096).optional().default("")
   })
   .strict();

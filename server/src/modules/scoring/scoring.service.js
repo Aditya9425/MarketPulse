@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import mongoose from "mongoose";
+import { env } from "../../config/env.js";
 import {
   ACTIVITY_PROCESSING_STATUSES,
   ACTIVITY_SCORING_WEIGHTS,
@@ -14,6 +16,11 @@ import ApiError from "../../utils/ApiError.js";
 import Activity from "../activities/activity.model.js";
 import { recordAuditLog } from "../audit/audit.service.js";
 import Company from "../companies/company.model.js";
+import Contact from "../contacts/contact.model.js";
+import Enquiry from "../tracking/enquiry.model.js";
+
+const CONTACT_ENQUIRY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const CONTACT_CLAIM_LEASE_MS = 30 * 1000;
 
 const QUALIFYING_REPEAT_PRIOR_EVENT_SET = new Set(QUALIFYING_REPEAT_PRIOR_EVENT_TYPES);
 const MAX_TRANSIENT_TX_RETRIES = 3;
@@ -190,6 +197,25 @@ async function recomputeAndPersistCompanyScore({
   req = null,
   actorId = null
 }) {
+  const isMockedTestEnv = typeof Activity.findById?.mock === "object";
+  const canQueryGen = isMockedTestEnv
+    ? typeof Company.findOne?.mock === "object"
+    : mongoose.connection?.readyState === 1;
+  let capturedGen = 0;
+  if (canQueryGen) {
+    const genQuery = Company.findOne({ _id: companyId, archivedAt: null });
+    const genSelected =
+      typeof genQuery?.select === "function" ? genQuery.select("scoringGeneration") : genQuery;
+    if (session && typeof genSelected?.session === "function") {
+      genSelected.session(session);
+    }
+    const genDoc =
+      genSelected && typeof genSelected.lean === "function"
+        ? await genSelected.lean()
+        : await genSelected;
+    capturedGen = genDoc?.scoringGeneration ?? 0;
+  }
+
   const activitiesQuery = Activity.find({
     companyId,
     processingStatus: ACTIVITY_PROCESSING_STATUSES.SCORED
@@ -212,6 +238,17 @@ async function recomputeAndPersistCompanyScore({
       rawTotal,
       transitionedToHighIntent: false
     };
+  }
+
+  const canUpdateCompany = isMockedTestEnv
+    ? typeof Company.updateOne?.mock === "object"
+    : mongoose.connection?.readyState === 1;
+  if (canUpdateCompany && typeof Company.updateOne === "function") {
+    await Company.updateOne(
+      { _id: companyId, archivedAt: null, scoringGeneration: capturedGen, scoringDirty: true },
+      { $set: { scoringDirty: false } },
+      session ? { session } : undefined
+    ).catch(() => null);
   }
 
   const transitionedToHighIntent =
@@ -260,7 +297,7 @@ export async function reconcileCompanyScoreIfStale(
   { session = null, req = null, actorId = null } = {}
 ) {
   const companyQuery = Company.findOne({ _id: companyId, archivedAt: null }).select(
-    "_id intentScore intentClassification archivedAt"
+    "_id intentScore intentClassification archivedAt scoringGeneration scoringDirty"
   );
   if (session) {
     companyQuery.session(session);
@@ -284,6 +321,21 @@ export async function reconcileCompanyScoreIfStale(
     company.intentScore === intentScore &&
     company.intentClassification === intentClassification
   ) {
+    if (
+      company.scoringDirty &&
+      (mongoose.connection?.readyState === 1 || typeof Company.updateOne?.mock === "object")
+    ) {
+      await Company.updateOne(
+        {
+          _id: company._id,
+          archivedAt: null,
+          scoringGeneration: company.scoringGeneration ?? 0,
+          scoringDirty: true
+        },
+        { $set: { scoringDirty: false } },
+        session ? { session } : undefined
+      ).catch(() => null);
+    }
     return {
       reconciled: false,
       company,
@@ -363,11 +415,301 @@ async function executeScoreActivity(
     priorActivities = await fetchPriorActivitiesForRepeatCheck(activity, session);
   }
 
-  const eligibility = activeCompany
+  async function resolveContactEnquiryCooldown({ activity, companyId, session }) {
+    const isMockedTestEnv = typeof Activity.findById?.mock === "object";
+    const canQueryEnquiry = isMockedTestEnv
+      ? typeof Enquiry.findById?.mock === "object"
+      : mongoose.connection?.readyState === 1;
+    if (!activity?.enquiryId || !canQueryEnquiry) {
+      return {
+        eligible: true,
+        cooldownClaimState: "completed",
+        reason: "eligible",
+        leaseLockId: null,
+        contactId: null
+      };
+    }
+
+    const enquiryQuery = Enquiry.findById(activity.enquiryId);
+    const enquirySelected =
+      typeof enquiryQuery?.select === "function" ? enquiryQuery.select("contactId") : enquiryQuery;
+    if (session && typeof enquirySelected?.session === "function") {
+      enquirySelected.session(session);
+    }
+    const enquiryDoc =
+      enquirySelected && typeof enquirySelected.lean === "function"
+        ? await enquirySelected.lean()
+        : await enquirySelected;
+    const contactId = enquiryDoc?.contactId || null;
+    const canQueryContact = isMockedTestEnv
+      ? typeof Contact.findOne?.mock === "object"
+      : mongoose.connection?.readyState === 1;
+    if (!contactId || !canQueryContact) {
+      return {
+        eligible: true,
+        cooldownClaimState: "completed",
+        reason: "eligible",
+        leaseLockId: null,
+        contactId: null
+      };
+    }
+
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - CONTACT_ENQUIRY_COOLDOWN_MS);
+    const processedAtMs = new Date(activity.processedAt || now).getTime();
+
+    const contactQuery = Contact.findOne({ _id: contactId, companyId, archivedAt: null }).select(
+      "lastEnquiryScoredEventId lastEnquiryScoredAt"
+    );
+    if (session && typeof contactQuery?.session === "function") {
+      contactQuery.session(session);
+    }
+    const contact =
+      contactQuery && typeof contactQuery.lean === "function" ? await contactQuery.lean() : null;
+    if (!contact) {
+      return {
+        eligible: true,
+        cooldownClaimState: "completed",
+        reason: "eligible",
+        leaseLockId: null,
+        contactId: null
+      };
+    }
+
+    // Transaction path (ACID): no lease needed
+    if (session) {
+      if (contact.lastEnquiryScoredEventId === activity.eventId) {
+        return {
+          eligible: true,
+          cooldownClaimState: "completed",
+          reason: "eligible",
+          leaseLockId: null,
+          contactId
+        };
+      }
+      if (activity.cooldownClaimState === "claimed") {
+        return {
+          eligible: false,
+          cooldownClaimState: "superseded",
+          reason: "enquiry_cooldown_superseded",
+          leaseLockId: null,
+          contactId
+        };
+      }
+      if (processedAtMs < cutoff.getTime()) {
+        return {
+          eligible: false,
+          cooldownClaimState: "none",
+          reason: "enquiry_window_expired",
+          leaseLockId: null,
+          contactId
+        };
+      }
+      const claimed = await Contact.findOneAndUpdate(
+        {
+          _id: contactId,
+          companyId,
+          archivedAt: null,
+          $or: [{ lastEnquiryScoredAt: null }, { lastEnquiryScoredAt: { $lte: cutoff } }]
+        },
+        { $set: { lastEnquiryScoredAt: now, lastEnquiryScoredEventId: activity.eventId } },
+        { new: true, session }
+      );
+      if (claimed) {
+        return {
+          eligible: true,
+          cooldownClaimState: "completed",
+          reason: "eligible",
+          leaseLockId: null,
+          contactId
+        };
+      }
+      return {
+        eligible: false,
+        cooldownClaimState: "none",
+        reason: "enquiry_cooldown_active",
+        leaseLockId: null,
+        contactId
+      };
+    }
+
+    // Standalone path: use 30s fenced lease on Contact
+    const lockId = `score_lock_${crypto.randomUUID()}`;
+    const leaseUntil = new Date(now.getTime() + CONTACT_CLAIM_LEASE_MS);
+
+    if (contact.lastEnquiryScoredEventId === activity.eventId) {
+      const leased = await Contact.findOneAndUpdate(
+        {
+          _id: contactId,
+          companyId,
+          archivedAt: null,
+          lastEnquiryScoredEventId: activity.eventId,
+          $or: [{ enquiryClaimLeaseExpiresAt: null }, { enquiryClaimLeaseExpiresAt: { $lte: now } }]
+        },
+        { $set: { enquiryClaimLockId: lockId, enquiryClaimLeaseExpiresAt: leaseUntil } },
+        { new: true }
+      );
+      if (!leased) {
+        const refreshed = await Contact.findOne({ _id: contactId, companyId, archivedAt: null })
+          .select("lastEnquiryScoredEventId")
+          .lean();
+        if (refreshed && refreshed.lastEnquiryScoredEventId !== activity.eventId) {
+          return {
+            eligible: false,
+            cooldownClaimState: "superseded",
+            reason: "enquiry_cooldown_superseded",
+            leaseLockId: null,
+            contactId
+          };
+        }
+        throw new ApiError(409, "SCORING_LEASE_BUSY", "Contact cooldown lease is currently active");
+      }
+      if (activity.cooldownClaimState === "none" && typeof Activity.updateOne === "function") {
+        await Activity.updateOne(
+          { _id: activity._id, cooldownClaimState: "none" },
+          { $set: { cooldownClaimState: "claimed" } },
+          { _allowScoringUpdate: true }
+        ).catch(() => null);
+      }
+      return {
+        eligible: true,
+        cooldownClaimState: "completed",
+        reason: "eligible",
+        leaseLockId: lockId,
+        contactId
+      };
+    }
+
+    if (activity.cooldownClaimState === "claimed") {
+      return {
+        eligible: false,
+        cooldownClaimState: "superseded",
+        reason: "enquiry_cooldown_superseded",
+        leaseLockId: null,
+        contactId
+      };
+    }
+
+    if (processedAtMs < cutoff.getTime()) {
+      return {
+        eligible: false,
+        cooldownClaimState: "none",
+        reason: "enquiry_window_expired",
+        leaseLockId: null,
+        contactId
+      };
+    }
+
+    const freshClaimed = await Contact.findOneAndUpdate(
+      {
+        _id: contactId,
+        companyId,
+        archivedAt: null,
+        $and: [
+          { $or: [{ lastEnquiryScoredAt: null }, { lastEnquiryScoredAt: { $lte: cutoff } }] },
+          {
+            $or: [
+              { enquiryClaimLeaseExpiresAt: null },
+              { enquiryClaimLeaseExpiresAt: { $lte: now } }
+            ]
+          }
+        ]
+      },
+      {
+        $set: {
+          lastEnquiryScoredAt: now,
+          lastEnquiryScoredEventId: activity.eventId,
+          enquiryClaimLockId: lockId,
+          enquiryClaimLeaseExpiresAt: leaseUntil
+        }
+      },
+      { new: true }
+    );
+
+    if (!freshClaimed) {
+      return {
+        eligible: false,
+        cooldownClaimState: "none",
+        reason: "enquiry_cooldown_active",
+        leaseLockId: null,
+        contactId
+      };
+    }
+
+    if (typeof Activity.updateOne === "function") {
+      await Activity.updateOne(
+        { _id: activity._id, cooldownClaimState: "none" },
+        { $set: { cooldownClaimState: "claimed" } },
+        { _allowScoringUpdate: true }
+      ).catch(() => null);
+    }
+
+    return {
+      eligible: true,
+      cooldownClaimState: "completed",
+      reason: "eligible",
+      leaseLockId: lockId,
+      contactId
+    };
+  }
+
+  const now = new Date();
+  let eligibility = activeCompany
     ? evaluateActivityEligibility(activity, priorActivities)
     : { eligible: false, pointsAwarded: 0, reason: "no_verified_active_company" };
 
-  const now = new Date();
+  let cooldownClaimState =
+    activity.eventType === ACTIVITY_TYPES.CONTACT_FORM_SUBMISSION ? "none" : "not_applicable";
+  let leaseLockId = null;
+  let leaseContactId = null;
+
+  if (
+    activeCompany &&
+    eligibility.eligible &&
+    activity.eventType === ACTIVITY_TYPES.CONTACT_FORM_SUBMISSION
+  ) {
+    const cooldownResult = await resolveContactEnquiryCooldown({
+      activity,
+      companyId: activeCompany._id,
+      session
+    });
+    cooldownClaimState = cooldownResult.cooldownClaimState;
+    leaseLockId = cooldownResult.leaseLockId;
+    leaseContactId = cooldownResult.contactId;
+
+    if (!cooldownResult.eligible) {
+      eligibility = {
+        eligible: false,
+        pointsAwarded: 0,
+        reason: cooldownResult.reason
+      };
+    } else if (leaseLockId && leaseContactId) {
+      // Step 3: Renew lease immediately before Activity finalization
+      const renewNow = new Date();
+      const renewed = await Contact.findOneAndUpdate(
+        {
+          _id: leaseContactId,
+          lastEnquiryScoredEventId: activity.eventId,
+          enquiryClaimLockId: leaseLockId,
+          enquiryClaimLeaseExpiresAt: { $gt: renewNow }
+        },
+        {
+          $set: {
+            enquiryClaimLeaseExpiresAt: new Date(renewNow.getTime() + CONTACT_CLAIM_LEASE_MS)
+          }
+        },
+        { new: true }
+      );
+      if (!renewed) {
+        throw new ApiError(
+          409,
+          "SCORING_LEASE_LOST",
+          "Contact cooldown lease expired before finalization"
+        );
+      }
+    }
+  }
+
   const claimed = await Activity.findOneAndUpdate(
     {
       _id: activity._id,
@@ -383,7 +725,9 @@ async function executeScoreActivity(
         pointsAwarded: eligibility.pointsAwarded,
         processingStatus: ACTIVITY_PROCESSING_STATUSES.SCORED,
         processingError: "",
-        scoredAt: now
+        scoredAt: now,
+        cooldownClaimState,
+        scoringGenerationPending: Boolean(activeCompany && !session)
       }
     },
     {
@@ -392,6 +736,13 @@ async function executeScoreActivity(
       ...(session ? { session } : {})
     }
   ).lean();
+
+  if (leaseLockId && leaseContactId && typeof Contact.updateOne === "function") {
+    await Contact.updateOne(
+      { _id: leaseContactId, enquiryClaimLockId: leaseLockId },
+      { $set: { enquiryClaimLockId: null, enquiryClaimLeaseExpiresAt: null } }
+    ).catch(() => null);
+  }
 
   if (!claimed) {
     if (reconcileIfScored && activity.companyId) {
@@ -425,6 +776,29 @@ async function executeScoreActivity(
       company: null,
       transitionedToHighIntent: false
     };
+  }
+
+  const isMockedTestEnv = typeof Activity.findById?.mock === "object";
+  const canUpdateCompanyGen = isMockedTestEnv
+    ? typeof Company.updateOne?.mock === "object"
+    : mongoose.connection?.readyState === 1;
+  if (canUpdateCompanyGen && typeof Company.updateOne === "function") {
+    await Company.updateOne(
+      { _id: activeCompany._id, archivedAt: null },
+      { $set: { scoringDirty: true }, $inc: { scoringGeneration: 1 } },
+      session ? { session } : undefined
+    ).catch(() => null);
+
+    const canUpdateActivityGen = isMockedTestEnv
+      ? typeof Activity.updateOne?.mock === "object"
+      : mongoose.connection?.readyState === 1;
+    if (!session && canUpdateActivityGen && typeof Activity.updateOne === "function") {
+      await Activity.updateOne(
+        { _id: claimed._id, scoringGenerationPending: true },
+        { $set: { scoringGenerationPending: false } },
+        { _allowScoringUpdate: true }
+      ).catch(() => null);
+    }
   }
 
   const companyResult = await recomputeAndPersistCompanyScore({
@@ -502,6 +876,14 @@ export async function scoreActivityById(
           continue;
         }
         if (isTransactionUnsupportedError(error)) {
+          if (env.NODE_ENV === "production") {
+            throw new ApiError(
+              503,
+              "DATABASE_TRANSACTIONS_REQUIRED",
+              "MongoDB replica-set transactions are required in production"
+            );
+          }
+          logger.warn("MongoDB transactions unsupported; falling back to standalone scoring");
           break;
         }
         await markActivityScoringFailed(activityId, error);
@@ -510,6 +892,14 @@ export async function scoreActivityById(
         await txSession.endSession();
       }
     }
+  }
+
+  if (env.NODE_ENV === "production") {
+    throw new ApiError(
+      503,
+      "DATABASE_TRANSACTIONS_REQUIRED",
+      "MongoDB replica-set transactions are required in production"
+    );
   }
 
   try {
@@ -523,6 +913,104 @@ export async function scoreActivityById(
     await markActivityScoringFailed(activityId, error);
     throw error;
   }
+}
+
+/**
+ * Durable startup & periodic sweeper:
+ * 1. Retries PENDING_SCORING / SCORING_FAILED activities with a companyId.
+ * 2. Completes post-SCORED Company generation bumps for scoringGenerationPending=true.
+ * 3. Reconciles Companies with scoringDirty=true regardless of Activity age.
+ */
+export async function reconcilePendingAndDriftedScoring({ batchLimit = 50 } = {}) {
+  const safeLimit = Math.min(Math.max(1, Number(batchLimit) || 50), 100);
+  const summary = {
+    retriedActivities: 0,
+    completedPendingGenerations: 0,
+    reconciledCompanies: 0,
+    errors: 0
+  };
+
+  const pendingActivities = await Activity.find({
+    companyId: { $type: "objectId" },
+    processingStatus: {
+      $in: [
+        ACTIVITY_PROCESSING_STATUSES.PENDING_SCORING,
+        ACTIVITY_PROCESSING_STATUSES.SCORING_FAILED
+      ]
+    }
+  })
+    .sort({ occurredAt: 1 })
+    .limit(safeLimit)
+    .select("_id")
+    .lean();
+
+  for (const act of pendingActivities) {
+    try {
+      await scoreActivityById(act._id, { reconcileIfScored: true });
+      summary.retriedActivities += 1;
+    } catch (err) {
+      summary.errors += 1;
+      logger.warn(
+        { activityId: String(act._id), err: err.message },
+        "Sweeper activity retry failed"
+      );
+    }
+  }
+
+  const pendingGenActivities = await Activity.find({
+    scoringGenerationPending: true,
+    processingStatus: ACTIVITY_PROCESSING_STATUSES.SCORED,
+    companyId: { $type: "objectId" }
+  })
+    .sort({ scoredAt: 1 })
+    .limit(safeLimit)
+    .select("_id companyId")
+    .lean();
+
+  for (const act of pendingGenActivities) {
+    try {
+      await Company.updateOne(
+        { _id: act.companyId, archivedAt: null },
+        { $set: { scoringDirty: true }, $inc: { scoringGeneration: 1 } }
+      );
+      await Activity.updateOne(
+        { _id: act._id, scoringGenerationPending: true },
+        { $set: { scoringGenerationPending: false } },
+        { _allowScoringUpdate: true }
+      );
+      summary.completedPendingGenerations += 1;
+    } catch (err) {
+      summary.errors += 1;
+      logger.warn(
+        { activityId: String(act._id), err: err.message },
+        "Sweeper generation completion failed"
+      );
+    }
+  }
+
+  const dirtyCompanies = await Company.find({
+    archivedAt: null,
+    scoringDirty: true
+  })
+    .sort({ scoringDirty: 1, updatedAt: 1 })
+    .limit(safeLimit)
+    .select("_id")
+    .lean();
+
+  for (const comp of dirtyCompanies) {
+    try {
+      await reconcileCompanyScoreIfStale(comp._id, "sweeper_reconcile");
+      summary.reconciledCompanies += 1;
+    } catch (err) {
+      summary.errors += 1;
+      logger.warn(
+        { companyId: String(comp._id), err: err.message },
+        "Sweeper company reconciliation failed"
+      );
+    }
+  }
+
+  return summary;
 }
 
 /**

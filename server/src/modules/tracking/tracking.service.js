@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import mongoose from "mongoose";
+import { env } from "../../config/env.js";
 import {
   ACTIVITY_PROCESSING_STATUSES,
   ACTIVITY_TYPES,
@@ -7,8 +8,10 @@ import {
   ENQUIRY_MATCH_STATUSES,
   ENQUIRY_PROCESSING_STATES
 } from "../../constants/activity.js";
+import { LEAD_STATUSES } from "../../constants/lead.js";
 import { ROLES } from "../../constants/roles.js";
 import logger from "../../config/logger.js";
+import { recordEmailAbuseSignal } from "../../middleware/trackingSecurity.js";
 import ApiError from "../../utils/ApiError.js";
 import Activity from "../activities/activity.model.js";
 import { recordAuditLog } from "../audit/audit.service.js";
@@ -19,6 +22,96 @@ import { createLead } from "../leads/lead.service.js";
 import { scoreActivityById } from "../scoring/scoring.service.js";
 import User from "../users/user.model.js";
 import Enquiry from "./enquiry.model.js";
+
+const OPEN_LEAD_STATUSES = [
+  LEAD_STATUSES.NEW,
+  LEAD_STATUSES.CONTACTED,
+  LEAD_STATUSES.QUALIFIED,
+  LEAD_STATUSES.PROPOSAL,
+  LEAD_STATUSES.NEGOTIATION
+];
+
+function buildCanonicalEnquiryPayload(data) {
+  return JSON.stringify({
+    firstName: String(data.firstName || "").trim(),
+    lastName: String(data.lastName || "").trim(),
+    email: String(data.email || "")
+      .trim()
+      .toLowerCase(),
+    phone: String(data.phone || "").trim(),
+    companyName: String(data.companyName || "").trim(),
+    companyWebsite: String(data.companyWebsite || "")
+      .trim()
+      .toLowerCase(),
+    message: String(data.message || "").trim()
+  });
+}
+
+function computeHmacHex(secret, canonical) {
+  return crypto.createHmac("sha256", secret).update(canonical).digest("hex");
+}
+
+export function computeEnquiryPayloadHash(data) {
+  const keyId = env.ENQUIRY_PAYLOAD_HMAC_ACTIVE_KEY_ID;
+  const secret = env.ENQUIRY_PAYLOAD_HMAC_KEY_MAP[keyId];
+  const canonical = buildCanonicalEnquiryPayload(data);
+  return `${keyId}:${computeHmacHex(secret, canonical)}`;
+}
+
+export function verifyEnquiryPayloadHash(existingHash, data) {
+  if (!existingHash || typeof existingHash !== "string") return false;
+  const colonIdx = existingHash.indexOf(":");
+  if (colonIdx <= 0) return false;
+  const keyId = existingHash.slice(0, colonIdx);
+  const secret = env.ENQUIRY_PAYLOAD_HMAC_KEY_MAP[keyId];
+  if (!secret) return false;
+  const expected = `${keyId}:${computeHmacHex(secret, buildCanonicalEnquiryPayload(data))}`;
+  const bufA = Buffer.from(existingHash, "utf8");
+  const bufB = Buffer.from(expected, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Check if an eventId already reached a terminal state before running Turnstile.
+ * Rejects mismatched payload hashes with 409 EVENT_ID_PAYLOAD_MISMATCH.
+ */
+export async function resolveCompletedEnquiryRetry(data, req = null) {
+  const query = Enquiry.findOne({
+    eventId: data.eventId,
+    processingState: {
+      $in: [ENQUIRY_PROCESSING_STATES.COMPLETED, ENQUIRY_PROCESSING_STATES.UNMATCHED_COMPLETED]
+    }
+  });
+  const selected =
+    typeof query?.select === "function" ? query.select("eventId payloadHash activityId") : query;
+  const existing = typeof selected?.lean === "function" ? await selected.lean() : await selected;
+
+  if (!existing) {
+    return null;
+  }
+
+  if (existing.payloadHash && !verifyEnquiryPayloadHash(existing.payloadHash, data)) {
+    throw new ApiError(
+      409,
+      "EVENT_ID_PAYLOAD_MISMATCH",
+      "Enquiry eventId was already used with a different payload"
+    );
+  }
+
+  if (existing.activityId) {
+    await scoreActivitySafely(existing.activityId, {
+      req,
+      reconcileIfScored: true
+    });
+  }
+
+  return {
+    eventId: existing.eventId,
+    accepted: true,
+    duplicate: true
+  };
+}
 
 const FREE_EMAIL_DOMAINS = new Set([
   "gmail.com",
@@ -395,6 +488,7 @@ async function acquireEnquiryLease({ data, matchResult, lockId }) {
       processingLeaseExpiresAt: leaseExpiry,
       companyId: matchResult.company?._id || null,
       contactId: matchResult.contact?._id || null,
+      payloadHash: computeEnquiryPayloadHash(data),
       submittedAt: data.occurredAt
     });
 
@@ -487,6 +581,7 @@ async function processEnquiryTransactional({ data, lockId, req }) {
               processingLeaseExpiresAt: leaseExpiry,
               companyId: matchResult.company?._id || null,
               contactId: matchResult.contact?._id || null,
+              payloadHash: computeEnquiryPayloadHash(data),
               submittedAt: data.occurredAt
             }
           ],
@@ -496,26 +591,39 @@ async function processEnquiryTransactional({ data, lockId, req }) {
         let createdLeadId = null;
         if (matchResult.matchStatus === ENQUIRY_MATCH_STATUSES.MATCHED && matchResult.company) {
           await renewEnquiryLease({ eventId: data.eventId, lockId, session });
-          const { actor, assignedTo } = await resolveEnquiryLeadActorAndAssignee(
-            matchResult.company,
-            session
-          );
-          const lead = await createLead({
-            data: {
-              title: `Website Enquiry — ${data.companyName}`.slice(0, 150),
-              companyId: String(matchResult.company._id),
-              contactId: String(matchResult.contact._id),
-              assignedTo: String(assignedTo),
-              estimatedValue: 0,
-              currency: "INR",
-              initialNote: data.message
-            },
-            actor,
-            req,
-            sourceEventId: data.eventId,
-            session
-          });
-          createdLeadId = lead._id;
+          const existingOpenQuery = Lead.findOne({
+            companyId: matchResult.company._id,
+            contactId: matchResult.contact._id,
+            archivedAt: null,
+            status: { $in: OPEN_LEAD_STATUSES }
+          }).select("_id");
+          if (session) existingOpenQuery.session(session);
+          const existingOpenLead = await existingOpenQuery.lean();
+
+          if (existingOpenLead) {
+            createdLeadId = existingOpenLead._id;
+          } else {
+            const { actor, assignedTo } = await resolveEnquiryLeadActorAndAssignee(
+              matchResult.company,
+              session
+            );
+            const lead = await createLead({
+              data: {
+                title: `Website Enquiry — ${data.companyName}`.slice(0, 150),
+                companyId: String(matchResult.company._id),
+                contactId: String(matchResult.contact._id),
+                assignedTo: String(assignedTo),
+                estimatedValue: 0,
+                currency: "INR",
+                initialNote: data.message
+              },
+              actor,
+              req,
+              sourceEventId: data.eventId,
+              session
+            });
+            createdLeadId = lead._id;
+          }
         }
 
         await renewEnquiryLease({ eventId: data.eventId, lockId, session });
@@ -620,49 +728,74 @@ async function processEnquiryWithFencedLease({ data, lockId, req }) {
           }
           leadId = existingLead._id;
         } else {
-          const { actor, assignedTo } = await resolveEnquiryLeadActorAndAssignee(
-            matchResult.company
-          );
-          try {
-            const lead = await createLead({
-              data: {
-                title: `Website Enquiry — ${data.companyName}`.slice(0, 150),
-                companyId: String(matchResult.company._id),
-                contactId: String(matchResult.contact._id),
-                assignedTo: String(assignedTo),
-                estimatedValue: 0,
-                currency: "INR",
-                initialNote: data.message
-              },
-              actor,
-              req,
-              sourceEventId: data.eventId
-            });
-            leadId = lead._id;
-          } catch (leadErr) {
-            if (!isDuplicateKeyError(leadErr)) {
-              throw leadErr;
+          const existingOpenLead = await Lead.findOne({
+            companyId: matchResult.company._id,
+            contactId: matchResult.contact._id,
+            archivedAt: null,
+            status: { $in: OPEN_LEAD_STATUSES }
+          })
+            .select("_id")
+            .lean();
+
+          if (existingOpenLead) {
+            leadId = existingOpenLead._id;
+          } else {
+            const { actor, assignedTo } = await resolveEnquiryLeadActorAndAssignee(
+              matchResult.company
+            );
+            try {
+              const lead = await createLead({
+                data: {
+                  title: `Website Enquiry — ${data.companyName}`.slice(0, 150),
+                  companyId: String(matchResult.company._id),
+                  contactId: String(matchResult.contact._id),
+                  assignedTo: String(assignedTo),
+                  estimatedValue: 0,
+                  currency: "INR",
+                  initialNote: data.message
+                },
+                actor,
+                req,
+                sourceEventId: data.eventId
+              });
+              leadId = lead._id;
+            } catch (leadErr) {
+              if (!isDuplicateKeyError(leadErr)) {
+                throw leadErr;
+              }
+              const concurrentByEvent = await Lead.findOne({ sourceEventId: data.eventId })
+                .select("_id companyId")
+                .lean();
+              if (concurrentByEvent) {
+                leadId = concurrentByEvent._id;
+                await recordAuditLog({
+                  actorId: actor._id,
+                  action: "LEAD_CREATED",
+                  entityType: "Lead",
+                  entityId: concurrentByEvent._id,
+                  before: null,
+                  after: {
+                    title: `Website Enquiry — ${data.companyName}`.slice(0, 150),
+                    companyId: String(matchResult.company._id),
+                    contactId: String(matchResult.contact._id),
+                    assignedTo: String(assignedTo)
+                  },
+                  req,
+                  deduplicationKey: `LEAD_CREATED:enquiry:${data.eventId}`
+                });
+              } else {
+                const concurrentOpenLead = await Lead.findOne({
+                  companyId: matchResult.company._id,
+                  contactId: matchResult.contact._id,
+                  archivedAt: null,
+                  status: { $in: OPEN_LEAD_STATUSES }
+                })
+                  .select("_id")
+                  .lean();
+                if (!concurrentOpenLead) throw leadErr;
+                leadId = concurrentOpenLead._id;
+              }
             }
-            const concurrentLead = await Lead.findOne({ sourceEventId: data.eventId })
-              .select("_id companyId")
-              .lean();
-            if (!concurrentLead) throw leadErr;
-            leadId = concurrentLead._id;
-            await recordAuditLog({
-              actorId: actor._id,
-              action: "LEAD_CREATED",
-              entityType: "Lead",
-              entityId: concurrentLead._id,
-              before: null,
-              after: {
-                title: `Website Enquiry — ${data.companyName}`.slice(0, 150),
-                companyId: String(matchResult.company._id),
-                contactId: String(matchResult.contact._id),
-                assignedTo: String(assignedTo)
-              },
-              req,
-              deduplicationKey: `LEAD_CREATED:enquiry:${data.eventId}`
-            });
           }
         }
       }
@@ -748,6 +881,7 @@ async function processEnquiryWithFencedLease({ data, lockId, req }) {
  * and fenced lease recovery fallback.
  */
 export async function submitEnquiry({ data, req = null }) {
+  recordEmailAbuseSignal(data.email, req);
   const lockId = `lock_${crypto.randomUUID()}`;
   let terminalResult = null;
 
@@ -758,13 +892,29 @@ export async function submitEnquiry({ data, req = null }) {
       if (isDuplicateKeyError(error)) {
         // Never continue using an aborted transaction; resolve outside and recover via fenced lease if needed.
         terminalResult = await processEnquiryWithFencedLease({ data, lockId, req });
-      } else if (!isTransactionUnsupportedError(error)) {
+      } else if (isTransactionUnsupportedError(error)) {
+        if (env.NODE_ENV === "production") {
+          throw new ApiError(
+            503,
+            "DATABASE_TRANSACTIONS_REQUIRED",
+            "MongoDB replica-set transactions are required in production"
+          );
+        }
+        logger.warn("MongoDB transactions unsupported; using standalone fenced-lease fallback");
+      } else {
         throw error;
       }
     }
   }
 
   if (!terminalResult) {
+    if (env.NODE_ENV === "production") {
+      throw new ApiError(
+        503,
+        "DATABASE_TRANSACTIONS_REQUIRED",
+        "MongoDB replica-set transactions are required in production"
+      );
+    }
     terminalResult = await processEnquiryWithFencedLease({ data, lockId, req });
   }
 

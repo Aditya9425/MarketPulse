@@ -148,6 +148,25 @@ leadSchema.index(
     partialFilterExpression: { sourceEventId: { $type: "string" } }
   }
 );
+leadSchema.index(
+  { companyId: 1, contactId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      archivedAt: null,
+      contactId: { $type: "objectId" },
+      status: {
+        $in: [
+          LEAD_STATUSES.NEW,
+          LEAD_STATUSES.CONTACTED,
+          LEAD_STATUSES.QUALIFIED,
+          LEAD_STATUSES.PROPOSAL,
+          LEAD_STATUSES.NEGOTIATION
+        ]
+      }
+    }
+  }
+);
 
 const Lead = mongoose.models.Lead || mongoose.model("Lead", leadSchema);
 

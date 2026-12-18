@@ -1,14 +1,50 @@
 import http from "node:http";
+import mongoose from "mongoose";
 import app from "./app.js";
 import { env } from "./config/env.js";
 import logger from "./config/logger.js";
 import { connectDatabase, disconnectDatabase } from "./config/database.js";
+import { reconcilePendingAndDriftedScoring } from "./modules/scoring/scoring.service.js";
 
+const SWEEPER_INTERVAL_MS = 60 * 1000;
 const server = http.createServer(app);
+let sweeperTimer = null;
+let isSweeping = false;
+
+export async function assertReplicaSetForProduction() {
+  if (env.NODE_ENV !== "production") {
+    return;
+  }
+
+  const helloInfo = await mongoose.connection.db.admin().command({ hello: 1 });
+  const supportsTransactions = Boolean(helloInfo?.setName) || helloInfo?.msg === "isdbgrid";
+  if (!supportsTransactions) {
+    throw new Error(
+      "MongoDB replica-set (or mongos) with transaction support is required in production"
+    );
+  }
+}
+
+async function runSweeperTick() {
+  if (isSweeping) return;
+  isSweeping = true;
+  try {
+    await reconcilePendingAndDriftedScoring();
+  } catch (err) {
+    logger.warn({ err: err.message }, "Periodic scoring reconciliation tick failed");
+  } finally {
+    isSweeping = false;
+  }
+}
 
 async function startServer() {
   try {
     await connectDatabase();
+    await assertReplicaSetForProduction();
+
+    await runSweeperTick();
+    sweeperTimer = setInterval(runSweeperTick, SWEEPER_INTERVAL_MS);
+    sweeperTimer.unref?.();
 
     server.listen(env.PORT, () => {
       logger.info({ port: env.PORT, env: env.NODE_ENV }, "MarketPulse server listening");
@@ -21,6 +57,11 @@ async function startServer() {
 
 async function shutdown(signal) {
   logger.info({ signal }, "Graceful shutdown initiated");
+
+  if (sweeperTimer) {
+    clearInterval(sweeperTimer);
+    sweeperTimer = null;
+  }
 
   server.close(async (closeErr) => {
     if (closeErr) {

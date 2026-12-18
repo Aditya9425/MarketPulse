@@ -10,6 +10,7 @@ import {
   getBusinessDayEndExclusiveUtc,
   getCampaignAttributionBoundsUtc
 } from "../../utils/timezone.js";
+import Company from "../companies/company.model.js";
 import Contact from "../contacts/contact.model.js";
 import Lead from "../leads/lead.model.js";
 import Enquiry from "../tracking/enquiry.model.js";
@@ -115,7 +116,17 @@ export async function getCampaignAnalytics({ campaignId, query = {}, actor }) {
   for (const assoc of activeAssociations) {
     activeCompanyMap.set(String(assoc.companyId), assoc.companyId);
   }
-  const activeCompanyIds = [...activeCompanyMap.values()];
+  const rawActiveCompanyIds = [...activeCompanyMap.values()];
+  let activeCompanyIds = [];
+  if (rawActiveCompanyIds.length > 0) {
+    const nonArchivedCompanies = await Company.find({
+      _id: { $in: rawActiveCompanyIds },
+      archivedAt: null
+    })
+      .select("_id")
+      .lean();
+    activeCompanyIds = nonArchivedCompanies.map((company) => company._id);
+  }
   const activeAssociatedCompanyCount = activeCompanyIds.length;
 
   const windows = buildAttributionWindows({

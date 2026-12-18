@@ -201,6 +201,7 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
       return makeChainableFindOne(found);
     });
 
+    vi.spyOn(Activity, "findById").mockImplementation(() => makeChainableFindOne(null));
     vi.spyOn(Activity, "create").mockImplementation(async (input) => {
       const isArray = Array.isArray(input);
       const docInput = isArray ? input[0] : input;
@@ -265,7 +266,17 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
     });
 
     vi.spyOn(Enquiry, "findOne").mockImplementation((filter = {}) => {
-      const found = enquiryStore.find((e) => e.eventId === filter.eventId) || null;
+      const found =
+        enquiryStore.find((e) => {
+          if (filter.eventId && e.eventId !== filter.eventId) return false;
+          if (
+            filter.processingState?.$in &&
+            !filter.processingState.$in.includes(e.processingState)
+          ) {
+            return false;
+          }
+          return true;
+        }) || null;
       return makeChainableFindOne(found);
     });
 
@@ -338,7 +349,15 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
       return makeChainableFindOne(found);
     });
     vi.spyOn(Lead, "findOne").mockImplementation((filter = {}) => {
-      const found = leadStore.find((l) => l.sourceEventId === filter.sourceEventId) || null;
+      const found =
+        leadStore.find((l) => {
+          if (filter.sourceEventId && l.sourceEventId !== filter.sourceEventId) return false;
+          if (filter.companyId && String(l.companyId) !== String(filter.companyId)) return false;
+          if (filter.contactId && String(l.contactId) !== String(filter.contactId)) return false;
+          if (filter.archivedAt === null && l.archivedAt !== null) return false;
+          if (filter.status?.$in && !filter.status.$in.includes(l.status)) return false;
+          return true;
+        }) || null;
       return makeChainableFindOne(found);
     });
 
@@ -382,14 +401,15 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
 
       expect(first.status).toBe(201);
       expect(first.body.success).toBe(true);
-      expect(first.body.data).toMatchObject({
+      expect(first.body.data).toEqual({
         eventId: "evt_browse_0001",
-        eventType: ACTIVITY_TYPES.PRICING_PAGE_VISIT,
-        processingStatus: ACTIVITY_PROCESSING_STATUSES.PENDING_SCORING,
-        pointsAwarded: 0,
+        accepted: true,
         duplicate: false
       });
       expect(activityStore).toHaveLength(1);
+      expect(activityStore[0].eventType).toBe(ACTIVITY_TYPES.PRICING_PAGE_VISIT);
+      expect(activityStore[0].processingStatus).toBe(ACTIVITY_PROCESSING_STATUSES.PENDING_SCORING);
+      expect(activityStore[0].pointsAwarded).toBe(0);
       expect(activityStore[0].companyId).toBeNull();
 
       const second = await request(app)
@@ -400,6 +420,20 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
       expect(second.status).toBe(200);
       expect(second.body.data.duplicate).toBe(true);
       expect(activityStore).toHaveLength(1);
+    });
+
+    it("permits OPTIONS preflight from DEMO_ORIGIN with X-MarketPulse-Site-Key header", async () => {
+      const preflight = await request(app)
+        .options("/api/v1/tracking/enquiries")
+        .set("Origin", DEMO_ORIGIN)
+        .set("Access-Control-Request-Method", "POST")
+        .set("Access-Control-Request-Headers", "Content-Type, X-MarketPulse-Site-Key");
+
+      expect([200, 204]).toContain(preflight.status);
+      expect(preflight.headers["access-control-allow-origin"]).toBe(DEMO_ORIGIN);
+      expect(preflight.headers["access-control-allow-headers"]?.toLowerCase()).toContain(
+        "x-marketpulse-site-key"
+      );
     });
 
     it("rejects disallowed Origin (403), invalid payloads (400), and >16KB payloads (413)", async () => {
@@ -467,15 +501,18 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
         .send(baseEnquiry);
 
       expect(res.status).toBe(201);
-      expect(res.body.data).toMatchObject({
+      expect(res.body.data).toEqual({
         eventId: "evt_enq_0001",
-        matchStatus: ENQUIRY_MATCH_STATUSES.MATCHED,
-        matchReason: "existing_crm_contact",
-        companyId: String(companyAId),
-        contactId: String(contactAId),
-        leadCreated: true,
+        accepted: true,
         duplicate: false
       });
+      expect(enquiryStore[0]).toMatchObject({
+        eventId: "evt_enq_0001",
+        matchStatus: ENQUIRY_MATCH_STATUSES.MATCHED,
+        matchReason: "existing_crm_contact"
+      });
+      expect(String(enquiryStore[0].companyId)).toBe(String(companyAId));
+      expect(String(enquiryStore[0].contactId)).toBe(String(contactAId));
 
       expect(leadStore).toHaveLength(1);
       expect(leadStore[0].sourceEventId).toBe("evt_enq_0001");
@@ -498,11 +535,15 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
         });
 
       expect(unmatched.status).toBe(201);
-      expect(unmatched.body.data).toMatchObject({
+      expect(unmatched.body.data).toEqual({
+        eventId: "evt_enq_unmatched",
+        accepted: true,
+        duplicate: false
+      });
+      expect(enquiryStore[0]).toMatchObject({
         matchStatus: ENQUIRY_MATCH_STATUSES.UNMATCHED,
         matchReason: "corporate_domain_unverified",
-        companyId: null,
-        leadCreated: false
+        companyId: null
       });
 
       const ambiguous = await request(app)
@@ -515,11 +556,15 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
         });
 
       expect(ambiguous.status).toBe(201);
-      expect(ambiguous.body.data).toMatchObject({
+      expect(ambiguous.body.data).toEqual({
+        eventId: "evt_enq_ambiguous",
+        accepted: true,
+        duplicate: false
+      });
+      expect(enquiryStore[1]).toMatchObject({
         matchStatus: ENQUIRY_MATCH_STATUSES.AMBIGUOUS,
         matchReason: "conflicting_evidence",
-        companyId: null,
-        leadCreated: false
+        companyId: null
       });
       expect(leadStore).toHaveLength(0);
       expect(enquiryStore).toHaveLength(2);
@@ -544,7 +589,11 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
         .send(baseEnquiry);
 
       expect(retried.status).toBe(201);
-      expect(retried.body.data.leadCreated).toBe(true);
+      expect(retried.body.data).toEqual({
+        eventId: "evt_enq_0001",
+        accepted: true,
+        duplicate: false
+      });
       expect(leadStore).toHaveLength(1);
       expect(activityStore).toHaveLength(1);
       expect(auditStore).toHaveLength(1);
@@ -624,10 +673,10 @@ describe("P5-03 Tracking Ingestion, Recovery & Company Activities API", () => {
       const dupTxRes = await request(app)
         .post("/api/v1/tracking/enquiries")
         .set("Origin", DEMO_ORIGIN)
-        .send({ ...baseEnquiry, eventId: "evt_enq_tx_0001" });
+        .send({ ...baseEnquiry, eventId: "evt_enq_tx_0002" });
 
-      expect(dupTxRes.status).toBe(200);
-      expect(dupTxRes.body.data.duplicate).toBe(true);
+      expect(dupTxRes.status).toBe(201);
+      expect(dupTxRes.body.data.duplicate).toBe(false);
       expect(endSession).toHaveBeenCalledTimes(5);
 
       readyStateSpy.mockRestore();

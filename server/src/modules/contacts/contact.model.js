@@ -48,6 +48,24 @@ const contactSchema = new mongoose.Schema(
     archivedAt: {
       type: Date,
       default: null
+    },
+    lastEnquiryScoredAt: {
+      type: Date,
+      default: null
+    },
+    lastEnquiryScoredEventId: {
+      type: String,
+      trim: true,
+      default: null
+    },
+    enquiryClaimLockId: {
+      type: String,
+      trim: true,
+      default: null
+    },
+    enquiryClaimLeaseExpiresAt: {
+      type: Date,
+      default: null
     }
   },
   {

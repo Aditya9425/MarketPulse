@@ -148,7 +148,10 @@ export function withdrawConsent() {
  * Submit a contact enquiry independently of non-essential browsing consent.
  * Never grants browsing consent or modifies consent state.
  */
-export async function submitEnquiry(formData, { eventId = generateEventId(), signal } = {}) {
+export async function submitEnquiry(
+  formData,
+  { eventId = generateEventId(), turnstileToken = "", signal } = {}
+) {
   let visitorId;
   let sessionId;
 
@@ -172,7 +175,8 @@ export async function submitEnquiry(formData, { eventId = generateEventId(), sig
     designation: formData.designation || "",
     companyName: formData.companyName,
     companyWebsite: formData.companyWebsite || "",
-    message: formData.message
+    message: formData.message,
+    ...(turnstileToken ? { turnstileToken } : {})
   };
 
   return postEnquiry(payload, { signal });

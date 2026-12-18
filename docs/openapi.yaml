@@ -1322,3 +1322,57 @@ paths:
           description: Permission denied
         "404":
           description: Campaign not found
+
+  /analytics/overview:
+    get:
+      summary: Retrieve Phase 8 Overview KPIs scoped by RBAC-02 (P8-02)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Analytics overview retrieved (hidden KPI keys omitted per RBAC-02)
+        "400":
+          description: Invalid or empty/reversed date range (VALIDATION_ERROR)
+        "401":
+          description: Authentication required
+        "403":
+          description: Permission denied
+  /analytics/charts:
+    get:
+      summary: Retrieve Phase 8 Analytics Charts scoped by RBAC-02 (P8-03)
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: from
+          schema:
+            type: string
+        - in: query
+          name: to
+          schema:
+            type: string
+        - in: query
+          name: highIntentLimit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 10
+      responses:
+        "200":
+          description: Analytics charts retrieved (hidden chart keys omitted per RBAC-02)
+        "400":
+          description: Invalid query parameter or date range (VALIDATION_ERROR)
+        "401":
+          description: Authentication required
+        "403":
+          description: Permission denied

@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Lock, Send } from "lucide-react";
 import { Badge } from "../components/ui/badge.jsx";
 import { Button } from "../components/ui/button.jsx";
@@ -7,6 +7,9 @@ import { Input } from "../components/ui/input.jsx";
 import { Label } from "../components/ui/label.jsx";
 import { Textarea } from "../components/ui/textarea.jsx";
 import { submitEnquiry } from "../tracking/tracker.js";
+
+const TURNSTILE_SCRIPT_URL =
+  "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
 const INITIAL_FORM = {
   firstName: "",
@@ -27,11 +30,77 @@ function createSubmissionId() {
 }
 
 export function Contact({ consentStatus }) {
+  const turnstileSiteKey = import.meta.env?.VITE_TURNSTILE_SITE_KEY || "";
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [successInfo, setSuccessInfo] = useState(null);
+  const [turnstileToken, setTurnstileToken] = useState("");
   const pendingEventIdRef = useRef(createSubmissionId());
+  const turnstileContainerRef = useRef(null);
+  const turnstileWidgetIdRef = useRef(null);
+
+  useEffect(() => {
+    if (!turnstileSiteKey || typeof document === "undefined") {
+      return undefined;
+    }
+
+    let cancelled = false;
+    const renderWidget = () => {
+      if (
+        cancelled ||
+        !turnstileContainerRef.current ||
+        !window.turnstile ||
+        turnstileWidgetIdRef.current !== null
+      ) {
+        return;
+      }
+      turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+        sitekey: turnstileSiteKey,
+        action: "enquiry_submit",
+        callback: (token) => setTurnstileToken(token),
+        "expired-callback": () => setTurnstileToken(""),
+        "error-callback": () => setTurnstileToken("")
+      });
+    };
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      let script = document.querySelector(`script[src="${TURNSTILE_SCRIPT_URL}"]`);
+      if (!script) {
+        script = document.createElement("script");
+        script.src = TURNSTILE_SCRIPT_URL;
+        script.async = true;
+        script.defer = true;
+        document.head.appendChild(script);
+      }
+      script.addEventListener("load", renderWidget);
+      return () => {
+        cancelled = true;
+        script.removeEventListener("load", renderWidget);
+      };
+    }
+
+    return () => {
+      cancelled = true;
+      if (window.turnstile && turnstileWidgetIdRef.current !== null) {
+        window.turnstile.remove(turnstileWidgetIdRef.current);
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, [turnstileSiteKey]);
+
+  const resetTurnstile = () => {
+    setTurnstileToken("");
+    if (
+      typeof window !== "undefined" &&
+      window.turnstile &&
+      turnstileWidgetIdRef.current !== null
+    ) {
+      window.turnstile.reset(turnstileWidgetIdRef.current);
+    }
+  };
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -54,13 +123,22 @@ export function Contact({ consentStatus }) {
       return;
     }
 
+    if (turnstileSiteKey && !turnstileToken) {
+      setError("Please complete the verification check before submitting.");
+      return;
+    }
+
     setSubmitting(true);
     try {
       const result = await submitEnquiry(form, {
-        eventId: pendingEventIdRef.current
+        eventId: pendingEventIdRef.current,
+        turnstileToken
       });
 
       if (!result.ok) {
+        if (result.status === 403 || result.status === 400) {
+          resetTurnstile();
+        }
         setError(result.body?.error?.message || "Unable to submit enquiry. Please try again.");
         return;
       }
@@ -68,6 +146,7 @@ export function Contact({ consentStatus }) {
       setSuccessInfo(result.body?.data || { eventId: pendingEventIdRef.current });
       setForm(INITIAL_FORM);
       pendingEventIdRef.current = createSubmissionId();
+      resetTurnstile();
     } catch {
       setError("Network error while submitting your enquiry. You can retry safely.");
     } finally {
@@ -254,6 +333,12 @@ export function Contact({ consentStatus }) {
                 />
               </div>
             </div>
+
+            {turnstileSiteKey && (
+              <div className="pt-1">
+                <div ref={turnstileContainerRef} data-testid="turnstile-widget" />
+              </div>
+            )}
 
             <div className="flex items-center justify-end pt-1">
               <Button type="submit" size="lg" disabled={submitting}>

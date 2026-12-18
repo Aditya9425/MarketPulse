@@ -8,6 +8,7 @@ import { LEAD_STATUSES } from "../../src/constants/lead.js";
 import { ROLES } from "../../src/constants/roles.js";
 import Campaign from "../../src/modules/campaigns/campaign.model.js";
 import CampaignAccount from "../../src/modules/campaigns/campaignAccount.model.js";
+import Company from "../../src/modules/companies/company.model.js";
 import {
   buildAttributionWindows,
   computeConversionRate
@@ -394,6 +395,14 @@ describe("P7-03 Campaign Analytics & ANA-02 Attribution API (Mocked Mongoose / I
       const rows = campaignAccountStore.filter((r) => matchesDoc(r, filter)).map((r) => ({ ...r }));
       return makeChainableList(rows);
     });
+    vi.spyOn(Company, "find").mockImplementation((filter = {}) => {
+      const companyStore = [
+        { _id: compAId, archivedAt: null },
+        { _id: compBId, archivedAt: null },
+        { _id: compRemovedOnlyId, archivedAt: null }
+      ];
+      return makeChainableList(companyStore.filter((c) => matchesDoc(c, filter)));
+    });
     vi.spyOn(Contact, "aggregate").mockImplementation(async (pipeline) =>
       runAggregatePipeline(contactStore, pipeline)
     );
@@ -576,5 +585,64 @@ describe("P7-03 Campaign Analytics & ANA-02 Attribution API (Mocked Mongoose / I
       .set("Cookie", authCookie(marketing));
     expect(archivedIncluded.status).toBe(200);
     expect(archivedIncluded.body.data.campaign.archivedAt).not.toBeNull();
+  });
+
+  it("excludes soft-archived companies from current targeted counts while preserving historical ANA-02 attribution across campaigns and periods", async () => {
+    const marketing = users.get(String(marketingId));
+
+    // Step 1: Soft-archive compB only
+    const archivedCompanyState = [
+      { _id: compAId, archivedAt: null },
+      { _id: compBId, archivedAt: new Date("2026-12-15T00:00:00.000Z") },
+      { _id: compRemovedOnlyId, archivedAt: null }
+    ];
+    vi.spyOn(Company, "find").mockImplementation((filter = {}) =>
+      makeChainableList(archivedCompanyState.filter((c) => matchesDoc(c, filter)))
+    );
+
+    const resOneArchived = await request(app)
+      .get(`/api/v1/campaigns/${camp1Id}/analytics`)
+      .set("Cookie", authCookie(marketing));
+    expect(resOneArchived.status).toBe(200);
+    expect(resOneArchived.body.data.metrics).toMatchObject({
+      activeAssociatedCompanyCount: 1, // compA only; soft-archived compB excluded
+      historicalAssociationCount: 4, // historical CampaignAccount records preserved
+      targetedContactCount: 2, // 2 active contacts in compA; compB contact excluded
+      enquiriesCount: 3, // historical attribution intact
+      eligibleLeadsCreated: 3, // includes compB's historical Lost lead
+      convertedLeads: 1,
+      conversionRate: 33.33
+    });
+
+    // Step 2: Soft-archive compA as well (targeted by both camp1 and camp2 across multiple periods)
+    archivedCompanyState[0].archivedAt = new Date("2026-12-18T00:00:00.000Z");
+
+    const resCamp1AllArchived = await request(app)
+      .get(`/api/v1/campaigns/${camp1Id}/analytics`)
+      .set("Cookie", authCookie(marketing));
+    expect(resCamp1AllArchived.status).toBe(200);
+    expect(resCamp1AllArchived.body.data.metrics).toMatchObject({
+      activeAssociatedCompanyCount: 0,
+      historicalAssociationCount: 4,
+      targetedContactCount: 0,
+      enquiriesCount: 3,
+      eligibleLeadsCreated: 3,
+      convertedLeads: 1,
+      conversionRate: 33.33
+    });
+
+    const resCamp2AllArchived = await request(app)
+      .get(`/api/v1/campaigns/${camp2Id}/analytics`)
+      .set("Cookie", authCookie(marketing));
+    expect(resCamp2AllArchived.status).toBe(200);
+    expect(resCamp2AllArchived.body.data.metrics).toMatchObject({
+      activeAssociatedCompanyCount: 0,
+      historicalAssociationCount: 1,
+      targetedContactCount: 0,
+      enquiriesCount: 6,
+      eligibleLeadsCreated: 3,
+      convertedLeads: 1,
+      conversionRate: 33.33
+    });
   });
 });

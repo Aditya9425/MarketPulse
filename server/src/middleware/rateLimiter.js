@@ -39,3 +39,12 @@ export const trackingRateLimiter = rateLimit({
   skip: () => env.NODE_ENV === "test",
   handler: rateLimitHandler
 });
+
+export const enquiryIpRateLimiter = rateLimit({
+  windowMs: env.ENQUIRY_IP_RATE_LIMIT_WINDOW_MS,
+  limit: env.ENQUIRY_IP_RATE_LIMIT_MAX,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  skip: () => env.NODE_ENV === "test",
+  handler: rateLimitHandler
+});

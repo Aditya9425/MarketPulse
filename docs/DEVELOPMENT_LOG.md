@@ -413,3 +413,37 @@
   - **Outstanding Non-Phase-7 `/marketpulse_test` Integration Failures:**
     1. **P3 (`p3-db-integration.test.js`):** Leftover `"Zaveri"` company document in `/marketpulse_test` caused an unexpected listing result (`1` instead of `0`).
     2. **P6 (`p6-db-integration.test.js`):** Duplicate `eventId: "evt_real_1"` (`E11000`) and immutable `Activity.deleteMany({})` pre-hook (`activity.model.js:154`) caused the P6 integration test failure.
+
+## Phase 8: Analytics Dashboard
+
+### [2026-12-15] Tasks P8-01, P8-02 & P8-03: Analytics Contract & Backend Overview + Chart Aggregations
+
+- **Status:** Completed (`P8-02` & `P8-03` backend complete; `P8-04` frontend not started)
+- **Approved Decisions:** 4-role `RBAC-02` analytics visibility matrix (hidden keys omitted, never zeroed), Sales Rep 5 approved metrics, INR-only revenue pipeline (`currency: "INR"`), `Monthly Lead Generation` 6-month default in `BUSINESS_TIMEZONE` (`Asia/Kolkata`), `Campaign Performance` (`Active` & `Completed` only, reusing `ANA-02`), `High-Intent Companies` Top-N (`1..20`, default `10`), historical inactive direct-report visibility for Sales Managers, evidence-gated index policy (no unverified indexes added), and strict half-open date-range validation (`to > from` after normalization).
+- **Summary:**
+  - Created `server/src/modules/analytics/{analytics.validation.js, analytics.service.js, analytics.controller.js, analytics.routes.js}` and mounted `/api/v1/analytics` in `server/src/app.js`.
+  - Implemented `GET /api/v1/analytics/overview` (8 KPIs) and `GET /api/v1/analytics/charts` (6 charts) using MongoDB aggregation pipelines with early `$match` RBAC scoping, `ANA-01` creation-cohort conversion rate (`computeConversionRate`), `ANA-02` attribution reuse (`buildAttributionWindows`), `BUSINESS_TIMEZONE` monthly bucketing with 6-month zero-fill, and INR-only pipeline summation (`excludedNonInrCount` disclosure).
+  - Added unit tests (`server/tests/unit/p8-analytics.test.js`), 4-role Supertest API integration tests (`server/tests/integration/p8-analytics-api.test.js`), and `TEST_MONGODB_URI`-gated real-DB tests (`server/tests/integration/p8-db-integration.test.js`).
+- **Verification:** `npm run test:server` (**174 passed, 14 skipped** across 28 files; `p8-analytics.test.js` 9/9 passed; `p8-analytics-api.test.js` 5/5 passed), `npm run lint` (0 errors), `npm run format:check` (passed).
+
+### [2026-12-15] Tasks P8-04 & P8-05: Frontend Analytics Dashboard, Regression & Verification
+
+- **Status:** Implemented & Verified with Known Limitations (`TEST_MONGODB_URI` unavailable in environment)
+- **Summary:**
+  - **P8-04 Frontend Dashboard:** Installed `recharts` in `client`, created `client/src/modules/dashboard/analytics.service.js` and lazy-loaded `client/src/modules/dashboard/DashboardCharts.jsx`, and updated `DashboardPage.jsx` + `client/src/styles/globals.css` with 8 RBAC-gated KPI cards, 6 Recharts visualizations, INR-only pipeline disclosure, date-range `Apply`/`Reset`, independent `LoadingState`/`ErrorState` with retry, `AbortController` cancellation, and responsive light/dark CSS token support.
+  - **Bundle & Lazy-Loading Review:** `npm run build:client` emitted `DashboardCharts` as a standalone lazy chunk (`524.97 kB` uncompressed / `145.34 kB` gzip), ensuring Recharts is not loaded on `/login` or non-dashboard routes.
+  - **Archived-Company Attribution Regression (`P7-03`):** Added regression test in `server/tests/integration/p7-03-campaign-analytics-api.test.js` verifying soft-archived companies are excluded from `activeAssociatedCompanyCount` and `targetedContactCount` while historical `ANA-02` attribution (`enquiriesCount`, `eligibleLeadsCreated`, `convertedLeads`, `conversionRate`) remains intact across multiple campaigns and periods.
+  - **Playwright Browser Verification:** Added `e2e/p8-dashboard.spec.js` (with mocked `/api/v1/auth/me` and `/api/v1/analytics/*` responses) verifying all 4 roles, independent error/retry, date validation, light/dark themes, zero console/page errors, and zero horizontal overflow at `1280x800`, `768x1024`, and `390x844` (`8/8` tests in `e2e/dashboard.spec.js` + `e2e/p8-dashboard.spec.js` passed).
+- **Real MongoDB & Explain-Plan Status (`NOT VERIFIED`):** `TEST_MONGODB_URI` and local `mongod`/`docker` are not available in this environment, so `p8-db-integration.test.js` (and live explain-plan telemetry for the 5 primary aggregation paths) remains `NOT VERIFIED` until an isolated `TEST_MONGODB_URI` is provided.
+
+## Stabilization Batch 1: Public Tracking Security, Lead Deduplication & Scoring Recovery
+
+### [2026-12-15] Batch 1 Implementation (`ISS-01`, `ISS-02`, `ISS-03`)
+
+- **Status:** Implemented (Unit & Mocked API verified; Real MongoDB replica-set tests `NOT VERIFIED` pending `TEST_MONGODB_URI`)
+- **Summary:**
+  - **Environment & Proxy (`env.js`, `app.js`, `server.js`):** Added `TRUST_PROXY` (rejects `"true"`, defaults `false` locally/test), `TRACKING_SITE_KEY`, `TURNSTILE_*`, `ENQUIRY_IP_RATE_LIMIT_*`, `ENQUIRY_PAYLOAD_HMAC_*`, `RATE_LIMIT_HMAC_SECRET`, production startup fail-fast validation, and `assertReplicaSetForProduction()` (`hello` command check). Production disables standalone non-transactional fallbacks.
+  - **Public Tracking Security & Minimal Response (`trackingSecurity.js`, `rateLimiter.js`, `tracking.routes.js`, `tracking.controller.js`, `tracking.service.js`):** Enforced strict `Origin`/`Referer` (`requireTrackingOrigin`), `X-MarketPulse-Site-Key` (`verifyTrackingSiteKey`), configurable IP rate limiting before `siteverify` (`enquiryIpRateLimiter`), versioned HMAC-SHA256 `payloadHash` retry check (`resolveCompletedEnquiryRetry`), Cloudflare Turnstile verification (`verifyTurnstileToken` with `idempotency_key`, `hostname`, `action`, fail-closed `403`/`503`), bounded HMAC email telemetry, and minimal public responses (`{ eventId, accepted: true, duplicate }`).
+  - **Open-Lead Deduplication & Migration (`lead.model.js`, `lead.service.js`, `migrateOpenLeadPartialIndex.js`):** Added open non-archived partial unique index `{ companyId: 1, contactId: 1 }`, pre-flight duplicate check script (aborts safely without auto-merging if duplicates exist), enquiry open-Lead reuse/`E11000` fallback, and `409 OPEN_LEAD_ALREADY_EXISTS` on `Lost -> Contacted` reopen conflict.
+  - **Scoring Cooldown Ownership & Durable Sweeper (`contact.model.js`, `company.model.js`, `activity.model.js`, `scoring.service.js`):** Added rolling 24h `Contact` cooldown ownership (`lastEnquiryScoredAt`, `lastEnquiryScoredEventId`, 30s standalone fenced lease, `Activity.cooldownClaimState`), monotonic `Company.scoringGeneration`/`scoringDirty` + `Activity.scoringGenerationPending`, and `reconcilePendingAndDriftedScoring` startup/periodic sweeper.
+  - **Demo Website (`demo-website/src/`):** Updated `trackingApi.js`, `tracker.js`, and `Contact.jsx` with `X-MarketPulse-Site-Key` and Turnstile widget (`VITE_TURNSTILE_SITE_KEY`, `action: "enquiry_submit"`).

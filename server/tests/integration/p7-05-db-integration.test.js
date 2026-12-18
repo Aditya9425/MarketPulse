@@ -8,6 +8,7 @@ import { ROLES } from "../../src/constants/roles.js";
 import AuditLog from "../../src/modules/audit/auditLog.model.js";
 import Campaign from "../../src/modules/campaigns/campaign.model.js";
 import CampaignAccount from "../../src/modules/campaigns/campaignAccount.model.js";
+import { migrateCampaignAccountPartialIndex } from "../../src/scripts/migrateCampaignAccountPartialIndex.js";
 import Company from "../../src/modules/companies/company.model.js";
 import User from "../../src/modules/users/user.model.js";
 import { hashPassword } from "../../src/utils/password.js";
@@ -463,6 +464,41 @@ describe.skipIf(!TEST_MONGODB_URI)(
       expect(listAfterReAdd.status).toBe(200);
       expect(listAfterReAdd.body.data.campaigns[1].associatedCompanyCount).toBe(2);
       expect(await CampaignAccount.countDocuments({ campaignId: campWithTarget._id })).toBe(3);
+    });
+
+    it("verifies CampaignAccount partial unique index options and targeted migration idempotency in MongoDB", async () => {
+      const indexes = await CampaignAccount.collection.indexes();
+      const targetIndex = indexes.find((idx) => idx.name === "campaignId_1_companyId_1");
+      expect(targetIndex).toBeDefined();
+      expect(targetIndex.unique).toBe(true);
+      expect(targetIndex.partialFilterExpression).toEqual({ archivedAt: null });
+
+      // Simulate legacy unconditional unique index on isolated /marketpulse_test
+      await CampaignAccount.collection.dropIndex("campaignId_1_companyId_1");
+      await CampaignAccount.collection.createIndex(
+        { campaignId: 1, companyId: 1 },
+        { name: "campaignId_1_companyId_1", unique: true, background: true }
+      );
+
+      const dryRunResult = await migrateCampaignAccountPartialIndex({ dryRun: true });
+      expect(dryRunResult.status).toBe("dry_run_pending");
+      expect(dryRunResult.droppedObsoleteIndex).toBe(false);
+
+      const migratedResult = await migrateCampaignAccountPartialIndex({ dryRun: false });
+      expect(migratedResult.status).toBe("migrated");
+      expect(migratedResult.droppedObsoleteIndex).toBe(true);
+      expect(migratedResult.createdPartialIndex).toBe(true);
+      expect(migratedResult.postDocumentCount).toBe(migratedResult.preDocumentCount);
+
+      const verifiedIndexes = await CampaignAccount.collection.indexes();
+      const verifiedTarget = verifiedIndexes.find((idx) => idx.name === "campaignId_1_companyId_1");
+      expect(verifiedTarget.unique).toBe(true);
+      expect(verifiedTarget.partialFilterExpression).toEqual({ archivedAt: null });
+
+      // Rerunning after migration is a safe no-op
+      const rerunResult = await migrateCampaignAccountPartialIndex({ dryRun: false });
+      expect(rerunResult.status).toBe("already_compliant");
+      expect(rerunResult.droppedObsoleteIndex).toBe(false);
     });
   }
 );

@@ -2,6 +2,7 @@ import express from "express";
 import helmet from "helmet";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import { env } from "./config/env.js";
 import { corsOptions } from "./config/cors.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { apiRateLimiter } from "./middleware/rateLimiter.js";
@@ -14,6 +15,7 @@ import contactRoutes from "./modules/contacts/contact.routes.js";
 import leadRoutes from "./modules/leads/lead.routes.js";
 import trackingRoutes from "./modules/tracking/tracking.routes.js";
 import campaignRoutes from "./modules/campaigns/campaign.routes.js";
+import analyticsRoutes from "./modules/analytics/analytics.routes.js";
 import userRoutes from "./modules/users/user.routes.js";
 import auditRoutes from "./modules/audit/audit.routes.js";
 
@@ -24,6 +26,7 @@ import auditRoutes from "./modules/audit/audit.routes.js";
 export function createApp() {
   const app = express();
 
+  app.set("trust proxy", env.TRUST_PROXY);
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(cors(corsOptions));
@@ -41,6 +44,7 @@ export function createApp() {
   app.use("/api/v1/leads", leadRoutes);
   app.use("/api/v1/tracking", trackingRoutes);
   app.use("/api/v1/campaigns", campaignRoutes);
+  app.use("/api/v1/analytics", analyticsRoutes);
   app.use("/api/v1/audit-logs", auditRoutes);
 
   app.use(notFound);

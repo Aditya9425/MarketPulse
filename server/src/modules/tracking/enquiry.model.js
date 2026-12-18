@@ -140,6 +140,11 @@ const enquirySchema = new mongoose.Schema(
       ref: "Activity",
       default: null
     },
+    payloadHash: {
+      type: String,
+      trim: true,
+      default: null
+    },
     submittedAt: {
       type: Date,
       required: true,

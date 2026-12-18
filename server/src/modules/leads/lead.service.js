@@ -296,7 +296,18 @@ export async function updateLead({ leadId, data, actor, req }) {
   if (data.currency !== undefined) lead.currency = data.currency;
   if (data.nextFollowUpAt !== undefined) lead.nextFollowUpAt = data.nextFollowUpAt;
 
-  await lead.save();
+  try {
+    await lead.save();
+  } catch (error) {
+    if (error?.code === 11000 || error?.code === 11001) {
+      throw new ApiError(
+        409,
+        "OPEN_LEAD_ALREADY_EXISTS",
+        "An active open lead already exists for this company and contact"
+      );
+    }
+    throw error;
+  }
 
   await recordAuditLog({
     actorId: actor._id,
@@ -350,7 +361,18 @@ export async function transitionLeadStatus({ leadId, status, note = "", actor, r
     note
   });
 
-  await lead.save();
+  try {
+    await lead.save();
+  } catch (error) {
+    if (error?.code === 11000 || error?.code === 11001) {
+      throw new ApiError(
+        409,
+        "OPEN_LEAD_ALREADY_EXISTS",
+        "An active open lead already exists for this company and contact"
+      );
+    }
+    throw error;
+  }
 
   await recordAuditLog({
     actorId: actor._id,
@@ -386,7 +408,18 @@ export async function assignLead({ leadId, assignedTo, actor, req }) {
 
   const before = leadSnapshot(lead);
   lead.assignedTo = targetUser._id;
-  await lead.save();
+  try {
+    await lead.save();
+  } catch (error) {
+    if (error?.code === 11000 || error?.code === 11001) {
+      throw new ApiError(
+        409,
+        "OPEN_LEAD_ALREADY_EXISTS",
+        "An active open lead already exists for this company and contact"
+      );
+    }
+    throw error;
+  }
 
   await recordAuditLog({
     actorId: actor._id,
@@ -426,7 +459,18 @@ export async function addLeadNote({ leadId, text, actor, req }) {
     createdAt: new Date()
   });
 
-  await lead.save();
+  try {
+    await lead.save();
+  } catch (error) {
+    if (error?.code === 11000 || error?.code === 11001) {
+      throw new ApiError(
+        409,
+        "OPEN_LEAD_ALREADY_EXISTS",
+        "An active open lead already exists for this company and contact"
+      );
+    }
+    throw error;
+  }
 
   await recordAuditLog({
     actorId: actor._id,
@@ -454,7 +498,18 @@ export async function archiveLead({ leadId, actor, req }) {
 
   const before = leadSnapshot(lead);
   lead.archivedAt = new Date();
-  await lead.save();
+  try {
+    await lead.save();
+  } catch (error) {
+    if (error?.code === 11000 || error?.code === 11001) {
+      throw new ApiError(
+        409,
+        "OPEN_LEAD_ALREADY_EXISTS",
+        "An active open lead already exists for this company and contact"
+      );
+    }
+    throw error;
+  }
 
   await recordAuditLog({
     actorId: actor._id,
@@ -486,7 +541,18 @@ export async function restoreLead({ leadId, actor, req }) {
 
   const before = leadSnapshot(lead);
   lead.archivedAt = null;
-  await lead.save();
+  try {
+    await lead.save();
+  } catch (error) {
+    if (error?.code === 11000 || error?.code === 11001) {
+      throw new ApiError(
+        409,
+        "OPEN_LEAD_ALREADY_EXISTS",
+        "An active open lead already exists for this company and contact"
+      );
+    }
+    throw error;
+  }
 
   await recordAuditLog({
     actorId: actor._id,
