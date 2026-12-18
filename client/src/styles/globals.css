@@ -2227,3 +2227,75 @@ textarea {
     flex: 1 1 130px;
   }
 }
+
+/* Contacts Page Redesign (reuses .mp-co-* tokens & cards) */
+.mp-ct-kpi-sublabel {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.mp-ct-filter-row {
+  display: grid;
+  grid-template-columns: 2.2fr 1.4fr 1fr 0.95fr auto;
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.mp-ct-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.mp-ct-name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-ct-company-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.mp-ct-company-link:hover {
+  text-decoration: underline;
+}
+
+.mp-ct-company-link svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+@media (max-width: 1100px) {
+  .mp-ct-filter-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mp-ct-field-search {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .mp-ct-filter-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
