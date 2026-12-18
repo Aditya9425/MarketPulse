@@ -1,8 +1,17 @@
+import fs from "node:fs";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 const BASE_URL = "http://localhost:5173";
-const SCREENSHOT_DIR =
-  "/Users/adityabathla9/.gemini/antigravity/brain/5d52e277-16c0-4cb4-8020-5fb8b2103e0e/scratch/p8-05-screenshots";
+
+async function captureScreenshot(page, testInfo, filename) {
+  const screenshotPath = testInfo.outputPath(filename);
+  fs.mkdirSync(path.dirname(screenshotPath), { recursive: true });
+  await page.screenshot({
+    path: screenshotPath,
+    fullPage: true
+  });
+}
 
 const ADMIN_OVERVIEW = {
   scope: "all",
@@ -247,7 +256,7 @@ test.describe("Phase 8 Analytics Dashboard Browser Verification (4 Roles, Respon
   for (const role of ["admin", "sales_manager", "sales_representative", "marketing_manager"]) {
     test(`renders RBAC-scoped KPIs and charts for ${role} without console errors`, async ({
       page
-    }) => {
+    }, testInfo) => {
       const pageErrors = [];
       const consoleErrors = [];
       page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -272,10 +281,7 @@ test.describe("Phase 8 Analytics Dashboard Browser Verification (4 Roles, Respon
         await expect(page.getByRole("region", { name: hiddenName })).toHaveCount(0);
       }
 
-      await page.screenshot({
-        path: `${SCREENSHOT_DIR}/dashboard-${role}-desktop.png`,
-        fullPage: true
-      });
+      await captureScreenshot(page, testInfo, `dashboard-${role}-desktop.png`);
 
       expect(pageErrors).toEqual([]);
       expect(consoleErrors).toEqual([]);
@@ -284,7 +290,7 @@ test.describe("Phase 8 Analytics Dashboard Browser Verification (4 Roles, Respon
 
   test("supports date filtering, independent error/retry, light/dark themes, and zero horizontal overflow across desktop, tablet, and 390px mobile", async ({
     page
-  }) => {
+  }, testInfo) => {
     const pageErrors = [];
     const consoleErrors = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
@@ -359,10 +365,7 @@ test.describe("Phase 8 Analytics Dashboard Browser Verification (4 Roles, Respon
     await page.getByRole("button", { name: /appearance preference:/i }).click();
     await page.getByRole("menuitemradio", { name: /^dark$/i }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await page.screenshot({
-      path: `${SCREENSHOT_DIR}/dashboard-admin-dark-desktop.png`,
-      fullPage: true
-    });
+    await captureScreenshot(page, testInfo, "dashboard-admin-dark-desktop.png");
 
     // Tablet viewport (768x1024)
     await page.setViewportSize({ width: 768, height: 1024 });
@@ -370,10 +373,7 @@ test.describe("Phase 8 Analytics Dashboard Browser Verification (4 Roles, Respon
       () => document.documentElement.scrollWidth > window.innerWidth
     );
     expect(tabletOverflow).toBe(false);
-    await page.screenshot({
-      path: `${SCREENSHOT_DIR}/dashboard-admin-tablet.png`,
-      fullPage: true
-    });
+    await captureScreenshot(page, testInfo, "dashboard-admin-tablet.png");
 
     // Mobile viewport (390x844)
     await page.setViewportSize({ width: 390, height: 844 });
@@ -381,10 +381,7 @@ test.describe("Phase 8 Analytics Dashboard Browser Verification (4 Roles, Respon
       () => document.documentElement.scrollWidth > window.innerWidth
     );
     expect(mobileOverflow).toBe(false);
-    await page.screenshot({
-      path: `${SCREENSHOT_DIR}/dashboard-admin-mobile-390.png`,
-      fullPage: true
-    });
+    await captureScreenshot(page, testInfo, "dashboard-admin-mobile-390.png");
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
