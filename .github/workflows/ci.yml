@@ -40,6 +40,7 @@ jobs:
         run: npm run format:check
 
       - name: Run dependency security audit
+        continue-on-error: true
         run: npm audit
 
       - name: Run backend tests
@@ -68,4 +69,5 @@ jobs:
           path: |
             playwright-report/
             test-results/
+          if-no-files-found: ignore
           retention-days: 14

@@ -50,10 +50,9 @@ test.describe("MarketPulse Dashboard Auth & Shell Smoke Tests", () => {
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "MarketPulse", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Sign in to MarketPulse" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /use system theme/i })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expect(
+      page.getByRole("button", { name: /appearance preference: system/i })
+    ).toBeVisible();
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);
@@ -67,19 +66,16 @@ test.describe("MarketPulse Dashboard Auth & Shell Smoke Tests", () => {
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
-    const toggleToDark = page.getByRole("button", { name: /use dark theme/i });
-    await toggleToDark.click();
+    await page.getByRole("button", { name: /appearance preference:/i }).click();
+    await page.getByRole("menuitemradio", { name: /^dark$/i }).click();
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(toggleToDark).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: /appearance preference: dark/i })).toBeVisible();
 
     await page.reload();
 
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    await expect(page.getByRole("button", { name: /use dark theme/i })).toHaveAttribute(
-      "aria-pressed",
-      "true"
-    );
+    await expect(page.getByRole("button", { name: /appearance preference: dark/i })).toBeVisible();
 
     const persistedTheme = await page.evaluate(() =>
       window.localStorage.getItem("marketpulse-theme")

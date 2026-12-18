@@ -862,7 +862,8 @@ test.describe("Phase 7 Campaigns E2E", () => {
     await expect(page.getByRole("link", { name: "Campaigns" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Diwali Bridal Outreach" })).toBeVisible();
 
-    await page.getByRole("button", { name: "Use dark theme" }).click();
+    await page.getByRole("button", { name: /appearance preference:/i }).click();
+    await page.getByRole("menuitemradio", { name: /^dark$/i }).click();
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
     expect(pageErrors).toEqual([]);

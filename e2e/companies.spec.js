@@ -44,6 +44,17 @@ async function setupCompanyApiMocks(page, initialRoleUser = ADMIN_USER, startAut
     }
   ];
 
+  await page.route("**/api/v1/auth/refresh", (route) =>
+    route.fulfill({
+      status: 401,
+      contentType: "application/json",
+      body: JSON.stringify({
+        success: false,
+        error: { code: "REFRESH_TOKEN_MISSING", message: "Refresh token missing", details: [] }
+      })
+    })
+  );
+
   await page.route("**/api/v1/auth/csrf", (route) =>
     route.fulfill({
       status: 200,
@@ -230,6 +241,14 @@ async function setupCompanyApiMocks(page, initialRoleUser = ADMIN_USER, startAut
     })
   );
 
+  await page.route("**/api/v1/analytics/**", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true, data: { kpis: {}, charts: {} } })
+    })
+  );
+
   await page.route("**/api/v1/leads*", (route) =>
     route.fulfill({
       status: 200,
@@ -286,7 +305,10 @@ test.describe("MarketPulse Company Management E2E", () => {
     // 3. Search and filter
     await page.getByLabel(/^search$/i).fill("Nonexistent");
     await expect(page.getByText(/no companies found/i)).toBeVisible();
-    await page.getByRole("button", { name: /reset filters/i }).click();
+    await page
+      .getByRole("button", { name: /reset filters/i })
+      .first()
+      .click();
     await expect(page.getByText("Zaveri Heritage Jewels")).toBeVisible();
 
     // 4. Create company
