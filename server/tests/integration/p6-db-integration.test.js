@@ -145,6 +145,67 @@ describe.skipIf(!TEST_MONGODB_URI)(
         actor: admin
       });
       expect(recalc.intentScore).toBe(50);
+
+      // Verify C-1 scoring-field immutability rules against live MongoDB
+      const claimedUpdated = await Activity.findOneAndUpdate(
+        { _id: act1._id },
+        { $set: { cooldownClaimState: "claimed", scoringGenerationPending: true } },
+        { new: true, _allowScoringUpdate: true }
+      ).lean();
+      expect(claimedUpdated.cooldownClaimState).toBe("claimed");
+      expect(claimedUpdated.scoringGenerationPending).toBe(true);
+
+      const clearedUpdated = await Activity.findOneAndUpdate(
+        { _id: act1._id },
+        { $set: { cooldownClaimState: "completed", scoringGenerationPending: false } },
+        { new: true, _allowScoringUpdate: true }
+      ).lean();
+      expect(clearedUpdated.cooldownClaimState).toBe("completed");
+      expect(clearedUpdated.scoringGenerationPending).toBe(false);
+
+      await expect(
+        Activity.updateOne(
+          { _id: act1._id },
+          { $set: { cooldownClaimState: "invalid_state" } },
+          { _allowScoringUpdate: true }
+        )
+      ).rejects.toThrow(/invalid cooldownClaimState/i);
+
+      await expect(
+        Activity.updateOne(
+          { _id: act1._id },
+          { $set: { scoringGenerationPending: "true" } },
+          { _allowScoringUpdate: true }
+        )
+      ).rejects.toThrow(/invalid scoringGenerationPending/i);
+
+      await expect(
+        Activity.updateOne({ _id: act1._id }, { $set: { cooldownClaimState: "none" } })
+      ).rejects.toThrow(/immutable/i);
+
+      await expect(
+        Activity.updateOne(
+          { _id: act1._id },
+          { $set: { page: "/tampered" } },
+          { _allowScoringUpdate: true }
+        )
+      ).rejects.toThrow(/immutable/i);
+
+      await expect(
+        Activity.updateOne(
+          { _id: act1._id },
+          { $unset: { scoringGenerationPending: "" } },
+          { _allowScoringUpdate: true }
+        )
+      ).rejects.toThrow(/not permitted/i);
+
+      await expect(
+        Activity.updateOne(
+          { _id: act1._id },
+          { $set: { cooldownClaimState: "claimed" } },
+          { _allowScoringUpdate: true, upsert: true }
+        )
+      ).rejects.toThrow(/upsert/i);
     });
   }
 );
