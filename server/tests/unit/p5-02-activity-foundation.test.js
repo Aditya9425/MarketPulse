@@ -7,7 +7,7 @@ import {
   ENQUIRY_MATCH_STATUSES,
   ENQUIRY_PROCESSING_STATES
 } from "../../src/constants/activity.js";
-import Activity from "../../src/modules/activities/activity.model.js";
+import Activity, { validateScoringUpdate } from "../../src/modules/activities/activity.model.js";
 import { listCompanyActivitiesQuerySchema } from "../../src/modules/activities/activity.validation.js";
 import AuditLog from "../../src/modules/audit/auditLog.model.js";
 import Lead from "../../src/modules/leads/lead.model.js";
@@ -95,6 +95,89 @@ describe("P5-02 Activity, Enquiry & Tracking Foundation", () => {
         { _allowScoringUpdate: true }
       )
     ).rejects.toThrow(/not permitted/i);
+
+    await expect(
+      Activity.updateOne(
+        { eventId: "evt_test_12345678" },
+        { $inc: { pointsAwarded: 10 } },
+        { _allowScoringUpdate: true }
+      )
+    ).rejects.toThrow(/not permitted/i);
+
+    await expect(
+      Activity.updateOne(
+        { eventId: "evt_test_12345678" },
+        { $set: { cooldownClaimState: "claimed" } },
+        { _allowScoringUpdate: true, upsert: true }
+      )
+    ).rejects.toThrow(/upsert/i);
+  });
+
+  it("validates cooldownClaimState and scoringGenerationPending strictly on authorized scoring updates (C-1)", async () => {
+    for (const validState of ["none", "claimed", "superseded", "completed", "not_applicable"]) {
+      expect(() =>
+        validateScoringUpdate({
+          getOptions: () => ({ _allowScoringUpdate: true }),
+          getUpdate: () => ({ $set: { cooldownClaimState: validState } })
+        })
+      ).not.toThrow();
+    }
+
+    for (const validBool of [true, false]) {
+      expect(() =>
+        validateScoringUpdate({
+          getOptions: () => ({ _allowScoringUpdate: true }),
+          getUpdate: () => ({ $set: { scoringGenerationPending: validBool } })
+        })
+      ).not.toThrow();
+    }
+
+    // Reject invalid cooldownClaimState values via both $set and direct update forms
+    for (const invalidState of ["invalid", "", null, 123, true]) {
+      await expect(
+        Activity.updateOne(
+          { eventId: "evt_test_12345678" },
+          { $set: { cooldownClaimState: invalidState } },
+          { _allowScoringUpdate: true }
+        )
+      ).rejects.toThrow(/invalid cooldownClaimState/i);
+    }
+
+    await expect(
+      Activity.findOneAndUpdate(
+        { eventId: "evt_test_12345678" },
+        { cooldownClaimState: "bogus_state" },
+        { _allowScoringUpdate: true }
+      )
+    ).rejects.toThrow(/invalid cooldownClaimState/i);
+
+    // Reject invalid non-boolean scoringGenerationPending values
+    for (const invalidBool of ["true", 1, 0, null, {}]) {
+      await expect(
+        Activity.updateOne(
+          { eventId: "evt_test_12345678" },
+          { $set: { scoringGenerationPending: invalidBool } },
+          { _allowScoringUpdate: true }
+        )
+      ).rejects.toThrow(/invalid scoringGenerationPending/i);
+    }
+
+    // Still reject updates without _allowScoringUpdate
+    await expect(
+      Activity.updateOne(
+        { eventId: "evt_test_12345678" },
+        { $set: { cooldownClaimState: "claimed", scoringGenerationPending: true } }
+      )
+    ).rejects.toThrow(/immutable/i);
+
+    // Still reject immutable fields alongside valid C-1 fields
+    await expect(
+      Activity.findOneAndUpdate(
+        { eventId: "evt_test_12345678" },
+        { $set: { cooldownClaimState: "claimed", eventType: ACTIVITY_TYPES.HOMEPAGE_VISIT } },
+        { _allowScoringUpdate: true }
+      )
+    ).rejects.toThrow(/immutable/i);
   });
 
   it("defines Enquiry schema defaults and unique/lease indexes plus Lead/AuditLog partial unique indexes", () => {

@@ -13,6 +13,7 @@ import Company from "../../src/modules/companies/company.model.js";
 import User from "../../src/modules/users/user.model.js";
 import { hashPassword } from "../../src/utils/password.js";
 import { signAccessToken } from "../../src/utils/tokens.js";
+import { assertIsolatedTestDb, connectIsolatedTestDb } from "../helpers/assertIsolatedTestDb.js";
 
 const ORIGIN = "http://localhost:5173";
 const CSRF_TOKEN = "p7-05-db-csrf-token";
@@ -27,13 +28,7 @@ describe.skipIf(!TEST_MONGODB_URI)(
   "P7-05 Real MongoDB Campaign Lifecycle & Audience Persistence (TEST_MONGODB_URI)",
   () => {
     beforeAll(async () => {
-      await mongoose.connect(TEST_MONGODB_URI);
-      if (mongoose.connection.name !== "marketpulse_test") {
-        await mongoose.disconnect();
-        throw new Error(
-          `Refusing to run destructive test setup on non-test database: ${mongoose.connection.name}`
-        );
-      }
+      await connectIsolatedTestDb(mongoose, TEST_MONGODB_URI);
       await Promise.all([
         User.syncIndexes(),
         Company.syncIndexes(),
@@ -45,6 +40,7 @@ describe.skipIf(!TEST_MONGODB_URI)(
 
     afterEach(async () => {
       vi.restoreAllMocks();
+      await assertIsolatedTestDb(mongoose.connection);
       await Promise.all([
         CampaignAccount.deleteMany({}),
         Campaign.deleteMany({}),

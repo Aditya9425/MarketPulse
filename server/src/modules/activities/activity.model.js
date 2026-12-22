@@ -5,14 +5,26 @@ import {
   ACTIVITY_TYPE_VALUES
 } from "../../constants/activity.js";
 
+const ALLOWED_COOLDOWN_CLAIM_STATES = Object.freeze([
+  "none",
+  "claimed",
+  "superseded",
+  "completed",
+  "not_applicable"
+]);
+
+const ALLOWED_COOLDOWN_CLAIM_STATE_SET = new Set(ALLOWED_COOLDOWN_CLAIM_STATES);
+
 const ALLOWED_SCORING_UPDATE_FIELDS = new Set([
   "pointsAwarded",
   "processingStatus",
   "processingError",
-  "scoredAt"
+  "scoredAt",
+  "cooldownClaimState",
+  "scoringGenerationPending"
 ]);
 
-function validateScoringUpdate(query) {
+export function validateScoringUpdate(query) {
   const options = query.getOptions?.() || {};
   if (options._allowScoringUpdate !== true) {
     throw new Error(
@@ -37,15 +49,35 @@ function validateScoringUpdate(query) {
     throw new Error(`Activity scoring update operator "${op}" is not permitted`);
   }
 
-  const setKeys = Object.keys(update.$set || {});
+  const setObj = update.$set || {};
+  const setKeys = Object.keys(setObj);
   const modifiedFields = [...directKeys, ...setKeys];
   if (modifiedFields.length === 0) {
     throw new Error("Activity scoring update must specify at least one scoring field");
   }
 
+  const resolveFieldValue = (field) =>
+    Object.prototype.hasOwnProperty.call(setObj, field) ? setObj[field] : update[field];
+
   for (const field of modifiedFields) {
     if (!ALLOWED_SCORING_UPDATE_FIELDS.has(field)) {
       throw new Error(`Activity field "${field}" is immutable and cannot be updated`);
+    }
+
+    if (field === "cooldownClaimState") {
+      const value = resolveFieldValue(field);
+      if (typeof value !== "string" || !ALLOWED_COOLDOWN_CLAIM_STATE_SET.has(value)) {
+        throw new Error(
+          `Invalid cooldownClaimState value; expected one of: ${ALLOWED_COOLDOWN_CLAIM_STATES.join(", ")}`
+        );
+      }
+    }
+
+    if (field === "scoringGenerationPending") {
+      const value = resolveFieldValue(field);
+      if (typeof value !== "boolean") {
+        throw new Error("Invalid scoringGenerationPending value; expected a boolean");
+      }
     }
   }
 }
@@ -139,7 +171,7 @@ const activitySchema = new mongoose.Schema(
     },
     cooldownClaimState: {
       type: String,
-      enum: ["none", "claimed", "superseded", "completed", "not_applicable"],
+      enum: ALLOWED_COOLDOWN_CLAIM_STATES,
       default: "none"
     },
     scoringGenerationPending: {
