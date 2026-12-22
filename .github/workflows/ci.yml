@@ -71,3 +71,60 @@ jobs:
             test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  db-integration:
+    name: Real MongoDB Replica-Set Integration Tests
+    runs-on: ubuntu-latest
+    env:
+      NODE_ENV: test
+      TEST_MONGODB_URI: mongodb://127.0.0.1:27017/marketpulse_test?replicaSet=rs0
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start isolated single-node MongoDB 7 replica set
+        run: |
+          docker run -d \
+            --name marketpulse-test-mongo \
+            -p 127.0.0.1:27017:27017 \
+            mongo:7 \
+            --replSet rs0 --bind_ip_all
+          for i in $(seq 1 30); do
+            if docker exec marketpulse-test-mongo mongosh --quiet --eval "db.adminCommand('ping').ok" | grep -q 1; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec marketpulse-test-mongo mongosh --quiet --eval "rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: '127.0.0.1:27017' }] })"
+          for i in $(seq 1 30); do
+            if docker exec marketpulse-test-mongo mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true; then
+              break
+            fi
+            sleep 1
+          done
+          docker exec marketpulse-test-mongo mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true
+
+      - name: Run real MongoDB integration suites sequentially
+        run: |
+          npx --workspace=server vitest run --fileParallelism=false \
+            tests/integration/p2-db-integration.test.js \
+            tests/integration/p3-db-integration.test.js \
+            tests/integration/p6-db-integration.test.js \
+            tests/integration/p7-03-db-integration.test.js \
+            tests/integration/p7-04-company-campaigns-api.test.js \
+            tests/integration/p7-05-db-integration.test.js \
+            tests/integration/p8-db-integration.test.js
+
+      - name: Stop isolated MongoDB container
+        if: always()
+        run: docker rm -f marketpulse-test-mongo || true
