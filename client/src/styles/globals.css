@@ -2299,3 +2299,741 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ==========================================================================
+   Profile & Security Page Redesign
+   ========================================================================== */
+
+.mp-profile-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.mp-profile-header {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-profile-title {
+  margin: 0;
+  font-size: 1.875rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+.mp-profile-subtitle {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--text-secondary);
+}
+
+/* Account Overview Card */
+.mp-profile-overview {
+  display: grid;
+  grid-template-columns: minmax(220px, 1.05fr) minmax(0, 2.15fr);
+  align-items: center;
+  gap: 20px;
+  padding: 18px 24px;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="dark"] .mp-profile-overview,
+[data-theme="dark"] .mp-profile-card {
+  background-color: rgba(18, 18, 21, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.03),
+    0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+.mp-profile-identity {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.mp-profile-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.mp-profile-identity-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mp-profile-name {
+  margin: 0;
+  font-size: 1.1875rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.mp-profile-role-desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+.mp-profile-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.mp-profile-status-active {
+  background-color: var(--badge-success-bg);
+  border-color: var(--badge-success-border);
+  color: var(--badge-success-text);
+}
+
+.mp-profile-status-inactive {
+  background-color: var(--badge-danger-bg);
+  border-color: var(--badge-danger-border);
+  color: var(--badge-danger-text);
+}
+
+.mp-profile-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: currentColor;
+  flex-shrink: 0;
+}
+
+.mp-profile-meta-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.72fr) minmax(0, 1.1fr);
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.mp-profile-meta-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 4px 18px;
+  border-left: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.mp-profile-meta-icon {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.mp-profile-meta-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mp-profile-meta-text dt {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.mp-profile-meta-text dd {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+
+/* Main Two-Column Grid */
+.mp-profile-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  min-width: 0;
+}
+
+.mp-profile-col {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* Profile Cards */
+.mp-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px;
+  border-radius: 16px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  min-width: 0;
+}
+
+.mp-profile-compact-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+}
+
+.mp-profile-compact-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mp-profile-compact-label {
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.mp-profile-compact-value {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.mp-profile-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.mp-profile-icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-elevated);
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.mp-profile-card-header-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mp-profile-card-title {
+  margin: 0;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+
+.mp-profile-card-subtitle {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+/* Password Change Form */
+.mp-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.mp-profile-page .mp-field {
+  gap: 6px;
+  min-width: 0;
+}
+
+.mp-profile-page .mp-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.mp-profile-page .mp-input {
+  height: 42px;
+  padding: 0 42px 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  transition:
+    border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.mp-profile-page .mp-input::placeholder {
+  color: var(--text-muted);
+}
+
+.mp-profile-page .mp-input:focus-visible {
+  outline: none;
+  border-color: var(--accent-color);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+.mp-profile-page .mp-password-toggle {
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+}
+
+.mp-profile-page .mp-password-toggle:hover {
+  background-color: var(--bg-elevated);
+}
+
+.mp-profile-new-password-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Strength Bar */
+.mp-profile-strength-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.mp-profile-strength-bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  flex: 1;
+  max-width: 240px;
+}
+
+.mp-profile-strength-segment {
+  height: 4px;
+  border-radius: 999px;
+  background-color: var(--border-color);
+  transition: background-color var(--transition-fast);
+}
+
+.mp-profile-strength-weak .mp-profile-strength-segment.is-active {
+  background-color: var(--status-danger);
+}
+
+.mp-profile-strength-fair .mp-profile-strength-segment.is-active {
+  background-color: var(--text-muted);
+}
+
+.mp-profile-strength-good .mp-profile-strength-segment.is-active {
+  background-color: var(--text-secondary);
+}
+
+.mp-profile-strength-strong .mp-profile-strength-segment.is-active {
+  background-color: var(--status-success);
+}
+
+.mp-profile-strength-label {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.mp-profile-strength-label strong {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* Requirements Checklist */
+.mp-profile-requirements {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mp-profile-requirement {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  transition: color var(--transition-fast);
+}
+
+.mp-profile-requirement svg {
+  color: var(--text-muted);
+  flex-shrink: 0;
+  transition: color var(--transition-fast);
+}
+
+.mp-profile-requirement.is-met {
+  color: var(--text-primary);
+}
+
+.mp-profile-requirement.is-met svg {
+  color: var(--badge-success-text);
+}
+
+.mp-profile-submit-btn {
+  height: 42px;
+  margin-top: 2px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.mp-profile-submit-btn:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.mp-profile-success-box {
+  border-color: var(--badge-success-border);
+  background-color: var(--badge-success-bg);
+  color: var(--badge-success-text);
+  font-size: 0.875rem;
+}
+
+.mp-profile-info-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.mp-profile-info-note svg {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+/* Empty / Unavailable States */
+.mp-profile-empty-panel {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px dashed var(--border-color);
+  background-color: var(--bg-primary);
+}
+
+.mp-profile-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-elevated);
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.mp-profile-empty-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mp-profile-empty-title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mp-profile-empty-desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.mp-profile-card-footnote {
+  margin: -6px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.mp-profile-retry-btn {
+  margin-top: 6px;
+}
+
+/* Security Activity Timeline */
+.mp-profile-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.mp-profile-timeline-item {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding-bottom: 18px;
+}
+
+.mp-profile-timeline-item:last-child {
+  padding-bottom: 0;
+}
+
+.mp-profile-timeline-item:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 14px;
+  bottom: 0;
+  width: 1px;
+  background-color: var(--border-color);
+}
+
+.mp-profile-timeline-dot {
+  position: relative;
+  z-index: 1;
+  width: 9px;
+  height: 9px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background-color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.mp-profile-dot-success {
+  background-color: var(--status-success);
+}
+
+.mp-profile-dot-danger {
+  background-color: var(--status-danger);
+}
+
+.mp-profile-dot-neutral {
+  background-color: var(--text-muted);
+}
+
+.mp-profile-timeline-content {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.mp-profile-timeline-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mp-profile-timeline-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.mp-profile-timeline-time {
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.mp-profile-timeline-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Loading Skeletons */
+.mp-profile-timeline-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.mp-profile-skeleton-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.mp-profile-skeleton-dot {
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.mp-profile-skeleton-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.mp-profile-skeleton-line-lg {
+  width: 65%;
+  height: 14px;
+}
+
+.mp-profile-skeleton-line-sm {
+  width: 40%;
+  height: 11px;
+}
+
+/* Secondary Outline Action Link */
+.mp-profile-outline-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition:
+    background-color var(--transition-fast),
+    border-color var(--transition-fast);
+}
+
+.mp-profile-outline-action:hover {
+  background-color: var(--bg-elevated);
+  border-color: var(--text-secondary);
+  text-decoration: none;
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 1120px) {
+  .mp-profile-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+  }
+
+  .mp-profile-meta-list {
+    border-top: 1px solid var(--border-subtle);
+    padding-top: 14px;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(0, 1.15fr);
+  }
+
+  .mp-profile-meta-item:first-child {
+    border-left: none;
+    padding-left: 0;
+  }
+}
+
+@media (max-width: 960px) {
+  .mp-profile-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .mp-profile-title {
+    font-size: 1.5rem;
+  }
+
+  .mp-profile-overview {
+    padding: 18px;
+  }
+
+  .mp-profile-avatar {
+    width: 60px;
+    height: 60px;
+    font-size: 1.25rem;
+    border-radius: 14px;
+  }
+
+  .mp-profile-meta-list {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .mp-profile-meta-item {
+    border-left: none;
+    padding: 0;
+  }
+
+  .mp-profile-meta-text dd {
+    overflow-wrap: anywhere;
+  }
+
+  .mp-profile-card {
+    padding: 18px;
+  }
+
+  .mp-profile-strength-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .mp-profile-strength-bars {
+    width: 100%;
+    max-width: none;
+  }
+}

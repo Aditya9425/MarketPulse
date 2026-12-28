@@ -7,6 +7,7 @@ export function PasswordField({
   value,
   onChange,
   autoComplete,
+  placeholder = "",
   required = false,
   error = ""
 }) {
@@ -23,6 +24,7 @@ export function PasswordField({
           id={id}
           type={visible ? "text" : "password"}
           autoComplete={autoComplete}
+          placeholder={placeholder}
           className="mp-input mp-input-with-toggle"
           value={value}
           onChange={onChange}
