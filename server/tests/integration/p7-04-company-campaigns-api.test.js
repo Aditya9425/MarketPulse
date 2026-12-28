@@ -11,6 +11,7 @@ import Company from "../../src/modules/companies/company.model.js";
 import User from "../../src/modules/users/user.model.js";
 import { hashPassword } from "../../src/utils/password.js";
 import { signAccessToken } from "../../src/utils/tokens.js";
+import { assertIsolatedTestDb, connectIsolatedTestDb } from "../helpers/assertIsolatedTestDb.js";
 
 const ORIGIN = "http://localhost:5173";
 const CSRF_TOKEN = "p7-04-csrf-token-value";
@@ -413,7 +414,7 @@ describe.skipIf(!TEST_MONGODB_URI)(
   "P7-04.1 Real MongoDB Company Campaign Associations Integration (TEST_MONGODB_URI)",
   () => {
     beforeAll(async () => {
-      await mongoose.connect(TEST_MONGODB_URI);
+      await connectIsolatedTestDb(mongoose, TEST_MONGODB_URI);
       await Promise.all([
         User.syncIndexes(),
         Company.syncIndexes(),
@@ -423,6 +424,7 @@ describe.skipIf(!TEST_MONGODB_URI)(
     }, 30_000);
 
     afterEach(async () => {
+      await assertIsolatedTestDb(mongoose.connection);
       await Promise.all([
         CampaignAccount.deleteMany({}),
         Campaign.deleteMany({}),

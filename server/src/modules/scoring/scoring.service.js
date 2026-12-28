@@ -360,7 +360,17 @@ export async function reconcileCompanyScoreIfStale(
   };
 }
 
-async function executeScoreActivity(
+async function releaseContactEnquiryLease(contactId, lockId) {
+  if (!lockId || !contactId || typeof Contact.updateOne !== "function") {
+    return;
+  }
+  await Contact.updateOne(
+    { _id: contactId, enquiryClaimLockId: lockId },
+    { $set: { enquiryClaimLockId: null, enquiryClaimLeaseExpiresAt: null } }
+  ).catch(() => null);
+}
+
+export async function executeScoreActivity(
   activityId,
   { session = null, req = null, actorId = null, reconcileIfScored = false } = {}
 ) {
@@ -663,85 +673,83 @@ async function executeScoreActivity(
   let leaseLockId = null;
   let leaseContactId = null;
 
-  if (
-    activeCompany &&
-    eligibility.eligible &&
-    activity.eventType === ACTIVITY_TYPES.CONTACT_FORM_SUBMISSION
-  ) {
-    const cooldownResult = await resolveContactEnquiryCooldown({
-      activity,
-      companyId: activeCompany._id,
-      session
-    });
-    cooldownClaimState = cooldownResult.cooldownClaimState;
-    leaseLockId = cooldownResult.leaseLockId;
-    leaseContactId = cooldownResult.contactId;
+  let claimed;
+  try {
+    if (
+      activeCompany &&
+      eligibility.eligible &&
+      activity.eventType === ACTIVITY_TYPES.CONTACT_FORM_SUBMISSION
+    ) {
+      const cooldownResult = await resolveContactEnquiryCooldown({
+        activity,
+        companyId: activeCompany._id,
+        session
+      });
+      cooldownClaimState = cooldownResult.cooldownClaimState;
+      leaseLockId = cooldownResult.leaseLockId;
+      leaseContactId = cooldownResult.contactId;
 
-    if (!cooldownResult.eligible) {
-      eligibility = {
-        eligible: false,
-        pointsAwarded: 0,
-        reason: cooldownResult.reason
-      };
-    } else if (leaseLockId && leaseContactId) {
-      // Step 3: Renew lease immediately before Activity finalization
-      const renewNow = new Date();
-      const renewed = await Contact.findOneAndUpdate(
-        {
-          _id: leaseContactId,
-          lastEnquiryScoredEventId: activity.eventId,
-          enquiryClaimLockId: leaseLockId,
-          enquiryClaimLeaseExpiresAt: { $gt: renewNow }
-        },
-        {
-          $set: {
-            enquiryClaimLeaseExpiresAt: new Date(renewNow.getTime() + CONTACT_CLAIM_LEASE_MS)
-          }
-        },
-        { new: true }
-      );
-      if (!renewed) {
-        throw new ApiError(
-          409,
-          "SCORING_LEASE_LOST",
-          "Contact cooldown lease expired before finalization"
+      if (!cooldownResult.eligible) {
+        eligibility = {
+          eligible: false,
+          pointsAwarded: 0,
+          reason: cooldownResult.reason
+        };
+      } else if (leaseLockId && leaseContactId) {
+        // Step 3: Renew lease immediately before Activity finalization
+        const renewNow = new Date();
+        const renewed = await Contact.findOneAndUpdate(
+          {
+            _id: leaseContactId,
+            lastEnquiryScoredEventId: activity.eventId,
+            enquiryClaimLockId: leaseLockId,
+            enquiryClaimLeaseExpiresAt: { $gt: renewNow }
+          },
+          {
+            $set: {
+              enquiryClaimLeaseExpiresAt: new Date(renewNow.getTime() + CONTACT_CLAIM_LEASE_MS)
+            }
+          },
+          { new: true }
         );
+        if (!renewed) {
+          throw new ApiError(
+            409,
+            "SCORING_LEASE_LOST",
+            "Contact cooldown lease expired before finalization"
+          );
+        }
       }
     }
-  }
 
-  const claimed = await Activity.findOneAndUpdate(
-    {
-      _id: activity._id,
-      processingStatus: {
-        $in: [
-          ACTIVITY_PROCESSING_STATUSES.PENDING_SCORING,
-          ACTIVITY_PROCESSING_STATUSES.SCORING_FAILED
-        ]
+    claimed = await Activity.findOneAndUpdate(
+      {
+        _id: activity._id,
+        processingStatus: {
+          $in: [
+            ACTIVITY_PROCESSING_STATUSES.PENDING_SCORING,
+            ACTIVITY_PROCESSING_STATUSES.SCORING_FAILED
+          ]
+        }
+      },
+      {
+        $set: {
+          pointsAwarded: eligibility.pointsAwarded,
+          processingStatus: ACTIVITY_PROCESSING_STATUSES.SCORED,
+          processingError: "",
+          scoredAt: now,
+          cooldownClaimState,
+          scoringGenerationPending: Boolean(activeCompany && !session)
+        }
+      },
+      {
+        new: true,
+        _allowScoringUpdate: true,
+        ...(session ? { session } : {})
       }
-    },
-    {
-      $set: {
-        pointsAwarded: eligibility.pointsAwarded,
-        processingStatus: ACTIVITY_PROCESSING_STATUSES.SCORED,
-        processingError: "",
-        scoredAt: now,
-        cooldownClaimState,
-        scoringGenerationPending: Boolean(activeCompany && !session)
-      }
-    },
-    {
-      new: true,
-      _allowScoringUpdate: true,
-      ...(session ? { session } : {})
-    }
-  ).lean();
-
-  if (leaseLockId && leaseContactId && typeof Contact.updateOne === "function") {
-    await Contact.updateOne(
-      { _id: leaseContactId, enquiryClaimLockId: leaseLockId },
-      { $set: { enquiryClaimLockId: null, enquiryClaimLeaseExpiresAt: null } }
-    ).catch(() => null);
+    ).lean();
+  } finally {
+    await releaseContactEnquiryLease(leaseContactId, leaseLockId);
   }
 
   if (!claimed) {
