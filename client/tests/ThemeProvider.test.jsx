@@ -12,6 +12,7 @@ describe("ThemeProvider & System/Light/Dark Appearance", () => {
   let osDark = false;
 
   beforeEach(() => {
+    window.history.pushState({}, "", "/login");
     changeListeners = [];
     osDark = false;
     window.matchMedia = vi.fn().mockImplementation((query) => ({

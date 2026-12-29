@@ -1,7 +1,10 @@
+import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { ProtectedRoute } from "../components/auth/ProtectedRoute.jsx";
+import { LoadingState } from "../components/common/LoadingState.jsx";
 import { AuthLayout } from "../layouts/AuthLayout.jsx";
 import { DashboardLayout } from "../layouts/DashboardLayout.jsx";
+import { MarketingLayout } from "../layouts/MarketingLayout.jsx";
 import { AcceptInvitationPage } from "../modules/auth/AcceptInvitationPage.jsx";
 import { ForcePasswordChangePage } from "../modules/auth/ForcePasswordChangePage.jsx";
 import { LoginPage } from "../modules/auth/LoginPage.jsx";
@@ -18,11 +21,25 @@ import { CampaignsPage } from "../modules/campaigns/CampaignsPage.jsx";
 import { UsersManagementPage } from "../modules/users/UsersManagementPage.jsx";
 import { CAPABILITIES, ROLES } from "../utils/roles.js";
 
+const LandingPage = lazy(() => import("../modules/marketing/LandingPage.jsx"));
+
 export function AppRoutes() {
   return (
     <Routes>
+      <Route element={<MarketingLayout />}>
+        <Route
+          path="/"
+          element={
+            <Suspense fallback={<LoadingState message="Loading MarketPulse..." />}>
+              <LandingPage />
+            </Suspense>
+          }
+        />
+      </Route>
+
+      <Route path="/login" element={<LoginPage />} />
+
       <Route element={<AuthLayout />}>
-        <Route path="/login" element={<LoginPage />} />
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
         <Route
           path="/force-password-change"
@@ -82,7 +99,6 @@ export function AppRoutes() {
         />
       </Route>
 
-      <Route path="/" element={<Navigate to="/dashboard" replace />} />
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
     </Routes>
   );

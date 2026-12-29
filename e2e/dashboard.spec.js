@@ -45,7 +45,7 @@ test.describe("MarketPulse Dashboard Auth & Shell Smoke Tests", () => {
       })
     );
 
-    await page.goto(DASHBOARD_URL);
+    await page.goto(`${DASHBOARD_URL}/dashboard`);
 
     await expect(page).toHaveURL(/\/login$/);
     await expect(page.getByRole("heading", { name: "MarketPulse", exact: true })).toBeVisible();
