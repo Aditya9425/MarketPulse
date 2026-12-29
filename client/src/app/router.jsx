@@ -37,8 +37,9 @@ export function AppRoutes() {
         />
       </Route>
 
+      <Route path="/login" element={<LoginPage />} />
+
       <Route element={<AuthLayout />}>
-        <Route path="/login" element={<LoginPage />} />
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
         <Route
           path="/force-password-change"
