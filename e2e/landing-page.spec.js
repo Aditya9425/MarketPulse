@@ -190,4 +190,110 @@ test.describe("MarketPulse Public Marketing Landing Page", () => {
       }
     });
   }
+
+  test("switches Light, Dark, and System themes consistently across all 7 sections without white bands in dark mode", async ({
+    page
+  }) => {
+    await page.route("**/api/v1/auth/me", (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: false,
+          error: { code: "AUTH_REQ", message: "Auth required" }
+        })
+      })
+    );
+    await page.route("**/api/v1/auth/refresh", (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: "application/json",
+        body: JSON.stringify({ success: false, error: { code: "MISSING", message: "Missing" } })
+      })
+    );
+
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto(BASE_URL, { waitUntil: "networkidle" });
+
+    // Defaults to System -> resolves to dark under dark OS preference
+    await expect(page.locator("html")).toHaveAttribute("data-theme-preference", "system");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+    // Verify all 7 sections + footer have dark computed backgrounds (no abrupt white bands)
+    const sectionSelectors = [
+      "#hero",
+      "#platform",
+      "#product-showcase",
+      "#how-it-works",
+      "#capabilities",
+      "#security",
+      "#experience",
+      "footer"
+    ];
+
+    const darkBackgrounds = await page.evaluate((selectors) => {
+      const parseRgb = (str) => {
+        const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+      };
+      return selectors.map((sel) => {
+        const el = document.querySelector(sel);
+        const bg = el ? getComputedStyle(el).backgroundColor : "";
+        const rgb = parseRgb(bg);
+        const luminance = rgb ? (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 : 1;
+        return { sel, bg, luminance };
+      });
+    }, sectionSelectors);
+
+    for (const item of darkBackgrounds) {
+      expect(
+        item.luminance,
+        `Expected ${item.sel} to be dark in dark mode, got ${item.bg}`
+      ).toBeLessThan(0.15);
+    }
+
+    // Switch to Light via theme selector and verify persistence across reload
+    await page.getByRole("button", { name: /appearance preference: system/i }).click();
+    await page.getByRole("menuitemradio", { name: /^light$/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-preference", "light");
+
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme-preference", "light");
+
+    // All sections in Light mode should be light (no abrupt black bands)
+    const lightBackgrounds = await page.evaluate((selectors) => {
+      const parseRgb = (str) => {
+        const m = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+      };
+      return selectors.map((sel) => {
+        const el = document.querySelector(sel);
+        const bg = el ? getComputedStyle(el).backgroundColor : "";
+        const rgb = parseRgb(bg);
+        const luminance = rgb ? (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255 : 0;
+        return { sel, bg, luminance };
+      });
+    }, sectionSelectors);
+
+    for (const item of lightBackgrounds) {
+      expect(
+        item.luminance,
+        `Expected ${item.sel} to be light in light mode, got ${item.bg}`
+      ).toBeGreaterThan(0.85);
+    }
+
+    // Switch to Dark, then back to System; verify OS change updates live
+    await page.getByRole("button", { name: /appearance preference: light/i }).click();
+    await page.getByRole("menuitemradio", { name: /^dark$/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+
+    await page.getByRole("button", { name: /appearance preference: dark/i }).click();
+    await page.getByRole("menuitemradio", { name: /^system$/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("data-theme-preference", "system");
+
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  });
 });

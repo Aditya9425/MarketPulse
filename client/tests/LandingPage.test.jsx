@@ -1,9 +1,9 @@
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider } from "../src/app/providers/AuthProvider.jsx";
-import { ThemeProvider } from "../src/app/providers/ThemeProvider.jsx";
+import { THEME_STORAGE_KEY, ThemeProvider } from "../src/app/providers/ThemeProvider.jsx";
 import { AppRoutes } from "../src/app/router.jsx";
 import * as authService from "../src/modules/auth/auth.service.js";
 import * as marketingContent from "../src/modules/marketing/marketingContent.js";
@@ -177,5 +177,65 @@ describe("MarketPulse Public Marketing Landing Page", () => {
       screen.queryByRole("link", { name: /explore the aurelia erp experience/i })
     ).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /aurelia erp demo/i })).not.toBeInTheDocument();
+  });
+
+  it("supports Light, Dark, and System modes with keyboard navigation and live OS updates", async () => {
+    const user = userEvent.setup();
+    let changeListeners = [];
+    window.matchMedia = vi.fn().mockImplementation((query) => ({
+      matches: false,
+      media: query,
+      addEventListener: (_event, cb) => changeListeners.push(cb),
+      removeEventListener: (_event, cb) => {
+        changeListeners = changeListeners.filter((fn) => fn !== cb);
+      }
+    }));
+    vi.spyOn(authService, "getCurrentUser").mockRejectedValue({ status: 401 });
+
+    renderApp("/");
+    await screen.findByRole("heading", { level: 1 });
+
+    const trigger = screen.getByRole("button", { name: /appearance preference: system/i });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(document.documentElement.getAttribute("data-theme-preference")).toBe("system");
+
+    // Live OS switch updates resolved theme while in System mode
+    act(() => {
+      for (const listener of changeListeners) {
+        listener({ matches: true });
+      }
+    });
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(document.documentElement.getAttribute("data-theme-preference")).toBe("system");
+
+    // Open theme menu, check 3 options, select Light
+    await user.click(trigger);
+    const menu = screen.getByRole("menu", { name: /theme options/i });
+    expect(within(menu).getByRole("menuitemradio", { name: /^light$/i })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitemradio", { name: /^dark$/i })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitemradio", { name: /^system$/i })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+
+    await user.click(within(menu).getByRole("menuitemradio", { name: /^light$/i }));
+    expect(document.documentElement.getAttribute("data-theme")).toBe("light");
+    expect(document.documentElement.getAttribute("data-theme-preference")).toBe("light");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
+    expect(screen.queryByRole("menu", { name: /theme options/i })).not.toBeInTheDocument();
+
+    // Keyboard navigation: reopen, ArrowDown to Dark, press Enter
+    const lightTrigger = screen.getByRole("button", { name: /appearance preference: light/i });
+    await user.click(lightTrigger);
+    await user.keyboard("{ArrowDown}{Enter}");
+    expect(document.documentElement.getAttribute("data-theme")).toBe("dark");
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
+
+    // Reopen and close with Escape restores focus
+    const darkTrigger = screen.getByRole("button", { name: /appearance preference: dark/i });
+    await user.click(darkTrigger);
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("menu", { name: /theme options/i })).not.toBeInTheDocument();
+    expect(darkTrigger).toHaveFocus();
   });
 });

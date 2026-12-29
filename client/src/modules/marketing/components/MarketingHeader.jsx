@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, ChevronDown, Menu, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import { MarketPulseMark } from "./MarketPulseMark.jsx";
+import { MarketingThemeToggle } from "./MarketingThemeToggle.jsx";
 import { getDemoWebsiteUrl, NAV_DROPDOWNS } from "../marketingContent.js";
 
 export function MarketingHeader() {
@@ -107,29 +108,33 @@ export function MarketingHeader() {
           </a>
         </nav>
 
-        <div className="mp-mkt-header-actions">
-          <Link to="/login" className="mp-mkt-btn mp-mkt-btn-sm mp-mkt-btn-outline-dark">
-            Sign In
-          </Link>
-          <a href="#product-showcase" className="mp-mkt-btn mp-mkt-btn-sm mp-mkt-btn-primary-dark">
-            <span>Explore the Platform</span>
-            <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" />
-          </a>
-        </div>
+        <div className="mp-mkt-header-right">
+          <div className="mp-mkt-header-actions">
+            <Link to="/login" className="mp-mkt-btn mp-mkt-btn-sm mp-mkt-btn-outline-dark">
+              Sign In
+            </Link>
+            <a href="#product-showcase" className="mp-mkt-btn mp-mkt-btn-sm mp-mkt-btn-primary-dark">
+              <span>Explore the Platform</span>
+              <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" />
+            </a>
+          </div>
 
-        <button
-          type="button"
-          className="mp-mkt-mobile-toggle"
-          aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
-          aria-expanded={mobileOpen}
-          onClick={() => setMobileOpen((prev) => !prev)}
-        >
-          {mobileOpen ? (
-            <X size={20} strokeWidth={1.8} aria-hidden="true" />
-          ) : (
-            <Menu size={20} strokeWidth={1.8} aria-hidden="true" />
-          )}
-        </button>
+          <MarketingThemeToggle />
+
+          <button
+            type="button"
+            className="mp-mkt-mobile-toggle"
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen((prev) => !prev)}
+          >
+            {mobileOpen ? (
+              <X size={20} strokeWidth={1.8} aria-hidden="true" />
+            ) : (
+              <Menu size={20} strokeWidth={1.8} aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
 
       <div
