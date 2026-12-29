@@ -13,12 +13,13 @@ import {
 } from "../../src/modules/auth/auth.service.js";
 import { hashPassword } from "../../src/utils/password.js";
 import { hashOpaqueToken } from "../../src/utils/tokens.js";
+import { assertIsolatedTestDb, connectIsolatedTestDb } from "../helpers/assertIsolatedTestDb.js";
 
 const TEST_MONGODB_URI = process.env.TEST_MONGODB_URI?.trim();
 
 describe.skipIf(!TEST_MONGODB_URI)("H-01 Real MongoDB Integration Tests (TEST_MONGODB_URI)", () => {
   beforeAll(async () => {
-    await mongoose.connect(TEST_MONGODB_URI);
+    await connectIsolatedTestDb(mongoose, TEST_MONGODB_URI);
     await Promise.all([
       User.syncIndexes(),
       RefreshToken.syncIndexes(),
@@ -28,6 +29,7 @@ describe.skipIf(!TEST_MONGODB_URI)("H-01 Real MongoDB Integration Tests (TEST_MO
   });
 
   afterEach(async () => {
+    await assertIsolatedTestDb(mongoose.connection);
     await Promise.all([
       RefreshToken.deleteMany({}),
       Invitation.deleteMany({}),

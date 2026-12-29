@@ -14,7 +14,10 @@ import AuditLog from "../../src/modules/audit/auditLog.model.js";
 import Company from "../../src/modules/companies/company.model.js";
 import Contact from "../../src/modules/contacts/contact.model.js";
 import Lead from "../../src/modules/leads/lead.model.js";
-import { scoreActivityById } from "../../src/modules/scoring/scoring.service.js";
+import {
+  executeScoreActivity,
+  scoreActivityById
+} from "../../src/modules/scoring/scoring.service.js";
 import Enquiry from "../../src/modules/tracking/enquiry.model.js";
 import User from "../../src/modules/users/user.model.js";
 
@@ -529,5 +532,136 @@ describe("P6-02 Tracking-to-Scoring Integration & Recovery", () => {
 
     startSessionSpy.mockRestore();
     readyStateSpy.mockRestore();
+  });
+
+  it("releases standalone Contact enquiry lease via try/finally when Activity finalization fails and never clears another lock (M-7)", async () => {
+    const enquiryId = new mongoose.Types.ObjectId();
+    const actId = new mongoose.Types.ObjectId();
+    const contactState = {
+      _id: contactId,
+      companyId,
+      archivedAt: null,
+      lastEnquiryScoredAt: null,
+      lastEnquiryScoredEventId: null,
+      enquiryClaimLockId: null,
+      enquiryClaimLeaseExpiresAt: null
+    };
+
+    const activityDoc = {
+      _id: actId,
+      eventId: "evt_m7_fail_1",
+      companyId,
+      enquiryId,
+      visitorId: "vis_m7_1",
+      sessionId: "ses_m7_1",
+      eventType: ACTIVITY_TYPES.CONTACT_FORM_SUBMISSION,
+      page: "/contact",
+      pointsAwarded: 0,
+      processingStatus: ACTIVITY_PROCESSING_STATUSES.PENDING_SCORING,
+      cooldownClaimState: "none",
+      occurredAt: new Date("2026-12-08T12:00:00.000Z"),
+      processedAt: new Date()
+    };
+
+    vi.spyOn(Activity, "findById").mockImplementation(() => makeChainableFindOne(activityDoc));
+    vi.spyOn(Enquiry, "findById").mockImplementation(() => makeChainableFindOne({ contactId }));
+    vi.spyOn(Contact, "findOne").mockImplementation(() =>
+      makeChainableFindOne({ ...contactState })
+    );
+    vi.spyOn(Activity, "updateOne").mockResolvedValue({ modifiedCount: 1 });
+    vi.spyOn(Contact, "findOneAndUpdate").mockImplementation(async (filter, update) => {
+      if (update.$set?.lastEnquiryScoredEventId) {
+        contactState.lastEnquiryScoredAt = update.$set.lastEnquiryScoredAt;
+        contactState.lastEnquiryScoredEventId = update.$set.lastEnquiryScoredEventId;
+        contactState.enquiryClaimLockId = update.$set.enquiryClaimLockId;
+        contactState.enquiryClaimLeaseExpiresAt = update.$set.enquiryClaimLeaseExpiresAt;
+        return { ...contactState };
+      }
+      if (
+        filter.enquiryClaimLockId &&
+        filter.enquiryClaimLockId === contactState.enquiryClaimLockId
+      ) {
+        contactState.enquiryClaimLeaseExpiresAt = update.$set.enquiryClaimLeaseExpiresAt;
+        return { ...contactState };
+      }
+      return null;
+    });
+
+    const releaseSpy = vi.spyOn(Contact, "updateOne").mockImplementation(async (filter, update) => {
+      if (
+        String(filter._id) === String(contactState._id) &&
+        filter.enquiryClaimLockId === contactState.enquiryClaimLockId
+      ) {
+        contactState.enquiryClaimLockId = update.$set.enquiryClaimLockId;
+        contactState.enquiryClaimLeaseExpiresAt = update.$set.enquiryClaimLeaseExpiresAt;
+        return { modifiedCount: 1 };
+      }
+      return { modifiedCount: 0 };
+    });
+
+    // 1. Successful standalone scoring releases its own lease
+    const actUpdateSpy = vi.spyOn(Activity, "findOneAndUpdate").mockReturnValueOnce({
+      lean: vi.fn().mockResolvedValueOnce({ ...activityDoc, processingStatus: "scored" })
+    });
+    const companySpy = vi
+      .spyOn(Company, "findById")
+      .mockImplementation(() => makeChainableFindOne(companyStore[0]));
+    vi.spyOn(Activity, "find").mockImplementation(() => makeChainableFind([]));
+    vi.spyOn(Company, "findOneAndUpdate").mockImplementation(() =>
+      makeChainableFindOne(companyStore[0])
+    );
+
+    const okResult = await executeScoreActivity(actId, { session: null });
+    expect(okResult.alreadyScored).toBe(false);
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+    expect(contactState.enquiryClaimLockId).toBeNull();
+    expect(contactState.enquiryClaimLeaseExpiresAt).toBeNull();
+    companySpy.mockRestore();
+
+    // 2. Failure during Activity.findOneAndUpdate must still release our exact lease
+    releaseSpy.mockClear();
+    contactState.lastEnquiryScoredAt = null;
+    contactState.lastEnquiryScoredEventId = null;
+    actUpdateSpy.mockReturnValueOnce({
+      lean: vi.fn().mockRejectedValueOnce(new Error("Simulated DB finalization error"))
+    });
+
+    await expect(executeScoreActivity(actId, { session: null })).rejects.toThrow(
+      "Simulated DB finalization error"
+    );
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+    expect(contactState.enquiryClaimLockId).toBeNull();
+    expect(contactState.enquiryClaimLeaseExpiresAt).toBeNull();
+
+    // 3. If another request owns the lock when our finally executes, the unrelated lock survives
+    releaseSpy.mockClear();
+    contactState.lastEnquiryScoredAt = null;
+    contactState.lastEnquiryScoredEventId = null;
+    actUpdateSpy.mockReturnValueOnce({
+      lean: vi.fn().mockImplementationOnce(async () => {
+        contactState.enquiryClaimLockId = "other_worker_lock_xyz";
+        contactState.enquiryClaimLeaseExpiresAt = new Date(Date.now() + 30_000);
+        throw new Error("Simulated post-steal error");
+      })
+    });
+
+    await expect(executeScoreActivity(actId, { session: null })).rejects.toThrow(
+      "Simulated post-steal error"
+    );
+    expect(releaseSpy).toHaveBeenCalledTimes(1);
+    expect(contactState.enquiryClaimLockId).toBe("other_worker_lock_xyz");
+
+    // 4. Concurrent request encountering an active lease rejects without releasing owner's lock
+    releaseSpy.mockClear();
+    contactState.lastEnquiryScoredAt = new Date();
+    contactState.lastEnquiryScoredEventId = activityDoc.eventId;
+    contactState.enquiryClaimLockId = "active_owner_lock";
+    contactState.enquiryClaimLeaseExpiresAt = new Date(Date.now() + 30_000);
+
+    await expect(executeScoreActivity(actId, { session: null })).rejects.toMatchObject({
+      code: "SCORING_LEASE_BUSY"
+    });
+    expect(releaseSpy).not.toHaveBeenCalled();
+    expect(contactState.enquiryClaimLockId).toBe("active_owner_lock");
   });
 });

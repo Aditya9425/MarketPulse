@@ -17,6 +17,7 @@ import Enquiry from "../../src/modules/tracking/enquiry.model.js";
 import User from "../../src/modules/users/user.model.js";
 import { hashPassword } from "../../src/utils/password.js";
 import { signAccessToken } from "../../src/utils/tokens.js";
+import { assertIsolatedTestDb, connectIsolatedTestDb } from "../helpers/assertIsolatedTestDb.js";
 
 const TEST_MONGODB_URI = process.env.TEST_MONGODB_URI?.trim();
 
@@ -49,7 +50,7 @@ describe.skipIf(!TEST_MONGODB_URI)(
   "P7-03 Real MongoDB Campaign Analytics, Explain Plans & Scale Tests (TEST_MONGODB_URI)",
   () => {
     beforeAll(async () => {
-      await mongoose.connect(TEST_MONGODB_URI);
+      await connectIsolatedTestDb(mongoose, TEST_MONGODB_URI);
       await Promise.all([
         User.syncIndexes(),
         Company.syncIndexes(),
@@ -62,6 +63,7 @@ describe.skipIf(!TEST_MONGODB_URI)(
     }, 30_000);
 
     afterEach(async () => {
+      await assertIsolatedTestDb(mongoose.connection);
       await Promise.all([
         CampaignAccount.deleteMany({}),
         Campaign.deleteMany({}),

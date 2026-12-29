@@ -12,6 +12,7 @@ import {
 } from "../../src/modules/companies/company.service.js";
 import User from "../../src/modules/users/user.model.js";
 import { hashPassword } from "../../src/utils/password.js";
+import { assertIsolatedTestDb, connectIsolatedTestDb } from "../helpers/assertIsolatedTestDb.js";
 
 const TEST_MONGODB_URI = process.env.TEST_MONGODB_URI?.trim();
 
@@ -22,17 +23,12 @@ describe.skipIf(!TEST_MONGODB_URI)(
     const createdUserIds = [];
 
     beforeAll(async () => {
-      await mongoose.connect(TEST_MONGODB_URI);
-      if (mongoose.connection.name !== "marketpulse_test") {
-        await mongoose.disconnect();
-        throw new Error(
-          `Refusing to run destructive test setup on non-test database: ${mongoose.connection.name}`
-        );
-      }
+      await connectIsolatedTestDb(mongoose, TEST_MONGODB_URI);
       await Promise.all([User.syncIndexes(), Company.syncIndexes(), AuditLog.syncIndexes()]);
     });
 
     afterEach(async () => {
+      await assertIsolatedTestDb(mongoose.connection);
       await Promise.all([
         createdCompanyIds.length > 0
           ? Company.deleteMany({ _id: { $in: createdCompanyIds } })
