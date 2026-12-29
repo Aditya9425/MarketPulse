@@ -113,7 +113,10 @@ export function MarketingHeader() {
             <Link to="/login" className="mp-mkt-btn mp-mkt-btn-sm mp-mkt-btn-outline-dark">
               Sign In
             </Link>
-            <a href="#product-showcase" className="mp-mkt-btn mp-mkt-btn-sm mp-mkt-btn-primary-dark">
+            <a
+              href="#product-showcase"
+              className="mp-mkt-btn mp-mkt-btn-sm mp-mkt-btn-primary-dark"
+            >
               <span>Explore the Platform</span>
               <ArrowUpRight size={15} strokeWidth={2} aria-hidden="true" />
             </a>
