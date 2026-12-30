@@ -8,17 +8,21 @@ import {
   Loader2,
   Lock,
   Mail,
+  Play,
   ShieldCheck
 } from "lucide-react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ErrorState } from "../../components/common/ErrorState.jsx";
 import { ThemeToggle } from "../../components/common/ThemeToggle.jsx";
 import { useAuth } from "../../hooks/useAuth.js";
+import { useOptionalDemoAuth } from "../../hooks/useDemoAuth.js";
 import { MarketPulseMark } from "../marketing/components/MarketPulseMark.jsx";
+import "../demo/demo.css";
 import "./login.css";
 
 export function LoginPage() {
   const { isAuthenticated, isLoading, login, sessionNotice, clearSessionNotice } = useAuth();
+  const demoAuth = useOptionalDemoAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -26,6 +30,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [startingDemo, setStartingDemo] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
   if (!isLoading && isAuthenticated) {
@@ -56,6 +61,23 @@ export function LoginPage() {
       setErrorMessage(error?.message || "Sign in failed. Please verify your credentials.");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleContinueAsDemo = async () => {
+    if (!demoAuth || startingDemo || submitting) return;
+    setErrorMessage("");
+    clearSessionNotice?.();
+    setStartingDemo(true);
+    try {
+      await demoAuth.startDemo();
+      navigate("/demo/dashboard", { replace: true });
+    } catch (error) {
+      setErrorMessage(
+        error?.message || "Demo access is currently unavailable. Please try again later."
+      );
+    } finally {
+      setStartingDemo(false);
     }
   };
 
@@ -224,6 +246,40 @@ export function LoginPage() {
                 )}
               </button>
             </form>
+
+            {demoAuth && (
+              <>
+                <div className="mp-demo-login-divider" aria-hidden="true">
+                  <span>or</span>
+                </div>
+                <button
+                  type="button"
+                  className="mp-demo-login-btn"
+                  onClick={handleContinueAsDemo}
+                  disabled={submitting || startingDemo}
+                >
+                  {startingDemo ? (
+                    <>
+                      <Loader2
+                        size={16}
+                        strokeWidth={2}
+                        aria-hidden="true"
+                        className="mp-login-spinner"
+                      />
+                      <span>Starting demo...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play size={15} strokeWidth={2} aria-hidden="true" />
+                      <span>Continue as Demo User</span>
+                    </>
+                  )}
+                </button>
+                <p className="mp-demo-login-hint">
+                  Read-only workspace backed by isolated fictional jewellery ERP data.
+                </p>
+              </>
+            )}
 
             <div className="mp-login-card-footer">
               <ShieldCheck size={15} strokeWidth={1.85} aria-hidden="true" />

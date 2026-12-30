@@ -90,7 +90,7 @@ function ChartCardHeader({ title, subtitle, infoText }) {
   );
 }
 
-export default function DashboardCharts({ charts }) {
+export default function DashboardCharts({ charts, basePath = "" }) {
   if (!charts) return null;
 
   const hasLeadsByStatus = Object.hasOwn(charts, "leadsByStatus");
@@ -396,7 +396,7 @@ export default function DashboardCharts({ charts }) {
               <ul className="mp-compact-list" aria-label="High-intent company links">
                 {highIntentData.map((company) => (
                   <li key={company._id} className="mp-compact-list-item">
-                    <Link to={`/companies/${company._id}`} className="mp-link">
+                    <Link to={`${basePath}/companies/${company._id}`} className="mp-link">
                       {company.name}
                     </Link>
                     <span className="mp-badge">{company.intentScore}</span>
@@ -487,7 +487,7 @@ export default function DashboardCharts({ charts }) {
                     {campaignPerfData.map((camp) => (
                       <tr key={camp.campaignId}>
                         <td>
-                          <Link to={`/campaigns/${camp.campaignId}`} className="mp-link">
+                          <Link to={`${basePath}/campaigns/${camp.campaignId}`} className="mp-link">
                             <strong>{camp.name}</strong>
                           </Link>
                         </td>

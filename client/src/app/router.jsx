@@ -18,6 +18,19 @@ import { LeadsPage } from "../modules/leads/LeadsPage.jsx";
 import { AuditLogsPage } from "../modules/audit/AuditLogsPage.jsx";
 import { CampaignDetailsPage } from "../modules/campaigns/CampaignDetailsPage.jsx";
 import { CampaignsPage } from "../modules/campaigns/CampaignsPage.jsx";
+import { DemoActivitiesPage } from "../modules/demo/DemoActivitiesPage.jsx";
+import { DemoCampaignDetailsPage } from "../modules/demo/DemoCampaignDetailsPage.jsx";
+import { DemoCampaignsPage } from "../modules/demo/DemoCampaignsPage.jsx";
+import { DemoCompaniesPage } from "../modules/demo/DemoCompaniesPage.jsx";
+import { DemoCompanyDetailsPage } from "../modules/demo/DemoCompanyDetailsPage.jsx";
+import { DemoContactsPage } from "../modules/demo/DemoContactsPage.jsx";
+import { DemoDashboardPage } from "../modules/demo/DemoDashboardPage.jsx";
+import { DemoEnquiriesPage } from "../modules/demo/DemoEnquiriesPage.jsx";
+import { DemoEntryPage } from "../modules/demo/DemoEntryPage.jsx";
+import { DemoLayout } from "../modules/demo/DemoLayout.jsx";
+import { DemoLeadDetailsPage } from "../modules/demo/DemoLeadDetailsPage.jsx";
+import { DemoLeadsPage } from "../modules/demo/DemoLeadsPage.jsx";
+import { DemoRoute } from "../modules/demo/DemoRoute.jsx";
 import { UsersManagementPage } from "../modules/users/UsersManagementPage.jsx";
 import { CAPABILITIES, ROLES } from "../utils/roles.js";
 
@@ -38,6 +51,26 @@ export function AppRoutes() {
       </Route>
 
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/demo" element={<DemoEntryPage />} />
+
+      <Route
+        element={
+          <DemoRoute>
+            <DemoLayout />
+          </DemoRoute>
+        }
+      >
+        <Route path="/demo/dashboard" element={<DemoDashboardPage />} />
+        <Route path="/demo/companies" element={<DemoCompaniesPage />} />
+        <Route path="/demo/companies/:id" element={<DemoCompanyDetailsPage />} />
+        <Route path="/demo/contacts" element={<DemoContactsPage />} />
+        <Route path="/demo/leads" element={<DemoLeadsPage />} />
+        <Route path="/demo/leads/:id" element={<DemoLeadDetailsPage />} />
+        <Route path="/demo/campaigns" element={<DemoCampaignsPage />} />
+        <Route path="/demo/campaigns/:campaignId" element={<DemoCampaignDetailsPage />} />
+        <Route path="/demo/activities" element={<DemoActivitiesPage />} />
+        <Route path="/demo/enquiries" element={<DemoEnquiriesPage />} />
+      </Route>
 
       <Route element={<AuthLayout />}>
         <Route path="/accept-invitation" element={<AcceptInvitationPage />} />
