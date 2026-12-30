@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import mongoose from "mongoose";
 import { env } from "../../config/env.js";
 import { REFRESH_TOKEN_MAX_AGE_MS } from "../../config/cookies.js";
 import { ROLES } from "../../constants/roles.js";
@@ -17,6 +18,40 @@ import { recordAuditLog } from "../audit/audit.service.js";
 
 // Precomputed dummy bcrypt hash to keep login timing uniform when email does not exist
 const DUMMY_PASSWORD_HASH = "$2b$10$abcdefghijklmnopqrstuvABCDEFGHIJKLMNOPQRSTUVWXYZ01234";
+const MAX_REFRESH_TX_RETRIES = 3;
+
+function hasTransactionErrorLabel(error, label) {
+  if (!error) return false;
+  if (typeof error.hasErrorLabel === "function") {
+    return error.hasErrorLabel(label);
+  }
+  return Array.isArray(error.errorLabels) ? error.errorLabels.includes(label) : false;
+}
+
+/**
+ * True only when the outer loop may safely re-run the entire transaction callback.
+ *
+ * Intentionally excludes `UnknownTransactionCommitResult`: Mongoose/MongoDB's
+ * `withTransaction()` already retries commit-only uncertainty internally without
+ * re-running the callback. Re-running `executeRefreshRotation()` after an
+ * uncertain commit risks falsely revoking the user's own committed rotation as
+ * token reuse or writing duplicate reuse-detection audit logs.
+ */
+function isRetryableCallbackTransactionError(error) {
+  if (hasTransactionErrorLabel(error, "UnknownTransactionCommitResult")) {
+    return false;
+  }
+  return hasTransactionErrorLabel(error, "TransientTransactionError");
+}
+
+function isTransactionUnsupportedError(error) {
+  const message = String(error?.message || "");
+  return (
+    error?.code === 20 ||
+    message.includes("Transaction numbers are only allowed on a replica set member or mongos") ||
+    message.includes("does not support transactions")
+  );
+}
 
 function sanitizeUser(user) {
   return {
@@ -319,18 +354,14 @@ export async function loginUser({ email, password, req }) {
 }
 
 /**
- * Atomically rotate a refresh token and detect token reuse across concurrent or replayed requests.
+ * Execute one attempt of refresh-token rotation and reuse detection.
+ *
+ * Returns outcome objects rather than throwing on expected security rejections
+ * so that family revocations and reuse-detection audit logs COMMIT inside the
+ * MongoDB transaction before the HTTP error is thrown to the caller.
  */
-export async function refreshSession({ rawRefreshToken, req }) {
-  if (!rawRefreshToken) {
-    throw new ApiError(401, "REFRESH_TOKEN_MISSING", "Refresh token is required");
-  }
-
-  const tokenHash = hashOpaqueToken(rawRefreshToken);
-  const newRawRefreshToken = generateOpaqueToken(32);
-  const newTokenHash = hashOpaqueToken(newRawRefreshToken);
-  const now = new Date();
-
+async function executeRefreshRotation({ tokenHash, newTokenHash, now, req, session = null }) {
+  const findAndUpdateOptions = session ? { new: false, session } : { new: false };
   const rotatedFrom = await RefreshToken.findOneAndUpdate(
     {
       tokenHash,
@@ -344,16 +375,21 @@ export async function refreshSession({ rawRefreshToken, req }) {
         replacedByTokenHash: newTokenHash
       }
     },
-    { new: false }
+    findAndUpdateOptions
   ).lean();
 
   if (!rotatedFrom) {
-    const existing = await RefreshToken.findOne({ tokenHash }).lean();
+    const existingQuery = RefreshToken.findOne({ tokenHash });
+    if (session) existingQuery.session(session);
+    const existing = await existingQuery.lean();
+
     if (existing && existing.revokedAt !== null) {
-      await RefreshToken.updateMany(
+      const revokeArgs = [
         { familyId: existing.familyId, revokedAt: null },
         { $set: { revokedAt: now, revokedReason: "reuse_detected" } }
-      );
+      ];
+      if (session) revokeArgs.push({ session });
+      await RefreshToken.updateMany(...revokeArgs);
 
       await recordAuditLog({
         actorId: existing.userId,
@@ -362,42 +398,158 @@ export async function refreshSession({ rawRefreshToken, req }) {
         entityId: existing._id,
         before: { familyId: existing.familyId, revokedReason: existing.revokedReason },
         after: { familyRevoked: true },
-        req
+        req,
+        ...(session ? { session } : {})
       });
 
-      throw new ApiError(
-        401,
-        "TOKEN_REUSE_DETECTED",
-        "Refresh token reuse detected; session family revoked"
-      );
+      return {
+        status: "error",
+        error: new ApiError(
+          401,
+          "TOKEN_REUSE_DETECTED",
+          "Refresh token reuse detected; session family revoked"
+        )
+      };
     }
 
-    throw new ApiError(401, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token");
+    return {
+      status: "error",
+      error: new ApiError(401, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token")
+    };
   }
 
-  const user = await User.findById(rotatedFrom.userId).lean();
+  const userQuery = User.findById(rotatedFrom.userId);
+  if (session) userQuery.session(session);
+  const user = await userQuery.lean();
+
   if (!user || !user.isActive) {
-    await RefreshToken.updateMany(
-      { familyId: rotatedFrom.familyId, revokedAt: null },
-      { $set: { revokedAt: now, revokedReason: "user_deactivated" } }
-    );
-    throw new ApiError(403, "ACCOUNT_INACTIVE", "User account is inactive or unavailable");
+    // Include the just-claimed token so it is accurately recorded as user_deactivated
+    // with no dangling replacedByTokenHash, while preserving prior legitimately rotated rows.
+    const deactivateArgs = [
+      {
+        familyId: rotatedFrom.familyId,
+        $or: [{ revokedAt: null }, { _id: rotatedFrom._id }]
+      },
+      {
+        $set: {
+          revokedAt: now,
+          revokedReason: "user_deactivated",
+          replacedByTokenHash: null
+        }
+      }
+    ];
+    if (session) deactivateArgs.push({ session });
+    await RefreshToken.updateMany(...deactivateArgs);
+    return {
+      status: "error",
+      error: new ApiError(403, "ACCOUNT_INACTIVE", "User account is inactive or unavailable")
+    };
   }
 
-  await RefreshToken.create({
+  const replacementDoc = {
     userId: user._id,
     tokenHash: newTokenHash,
     familyId: rotatedFrom.familyId,
     expiresAt: new Date(now.getTime() + REFRESH_TOKEN_MAX_AGE_MS),
     userAgent: req?.get?.("user-agent")?.slice(0, 512) || "",
     ipAddress: req?.ip || ""
-  });
+  };
 
-  const accessToken = signAccessToken({ userId: String(user._id), role: user.role });
+  if (session) {
+    await RefreshToken.create([replacementDoc], { session });
+  } else {
+    await RefreshToken.create(replacementDoc);
+  }
+
+  return {
+    status: "rotated",
+    user
+  };
+}
+
+/**
+ * Atomically rotate a refresh token and detect token reuse across concurrent or replayed requests.
+ *
+ * When connected to MongoDB, wraps the rotation claim, user status check, replacement insert,
+ * family revocation, and reuse-detection audit write in a single replica-set transaction so a
+ * concurrent replay can never race past family revocation and leave an active token behind.
+ */
+export async function refreshSession({ rawRefreshToken, req }) {
+  if (!rawRefreshToken) {
+    throw new ApiError(401, "REFRESH_TOKEN_MISSING", "Refresh token is required");
+  }
+
+  const tokenHash = hashOpaqueToken(rawRefreshToken);
+  const newRawRefreshToken = generateOpaqueToken(32);
+  const newTokenHash = hashOpaqueToken(newRawRefreshToken);
+  const now = new Date();
+
+  let outcome = null;
+
+  if (mongoose.connection?.readyState === 1 && typeof mongoose.startSession === "function") {
+    for (let attempt = 1; attempt <= MAX_REFRESH_TX_RETRIES; attempt += 1) {
+      const txSession = await mongoose.startSession();
+      outcome = null;
+      try {
+        await txSession.withTransaction(async () => {
+          outcome = null;
+          outcome = await executeRefreshRotation({
+            tokenHash,
+            newTokenHash,
+            now,
+            req,
+            session: txSession
+          });
+        });
+        break;
+      } catch (error) {
+        if (isRetryableCallbackTransactionError(error) && attempt < MAX_REFRESH_TX_RETRIES) {
+          continue;
+        }
+        if (isTransactionUnsupportedError(error)) {
+          throw new ApiError(
+            503,
+            "DATABASE_TRANSACTIONS_REQUIRED",
+            "MongoDB replica-set transactions are required for refresh-token rotation"
+          );
+        }
+        throw error;
+      } finally {
+        await txSession.endSession();
+      }
+    }
+  } else {
+    if (env.NODE_ENV === "production") {
+      throw new ApiError(
+        503,
+        "DATABASE_TRANSACTIONS_REQUIRED",
+        "MongoDB replica-set transactions are required for refresh-token rotation"
+      );
+    }
+    outcome = await executeRefreshRotation({
+      tokenHash,
+      newTokenHash,
+      now,
+      req,
+      session: null
+    });
+  }
+
+  if (!outcome || outcome.status !== "rotated") {
+    throw (
+      outcome?.error ||
+      new ApiError(401, "INVALID_REFRESH_TOKEN", "Invalid or expired refresh token")
+    );
+  }
+
+  const accessToken = signAccessToken({
+    userId: String(outcome.user._id),
+    role: outcome.user.role
+  });
   const csrfToken = generateCsrfToken();
 
   return {
-    user: sanitizeUser(user),
+    user: sanitizeUser(outcome.user),
     accessToken,
     rawRefreshToken: newRawRefreshToken,
     csrfToken
