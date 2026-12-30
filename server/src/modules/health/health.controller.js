@@ -2,6 +2,13 @@ import ApiResponse from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { getHealthStatus } from "./health.service.js";
 
+export function checkLiveness(_req, res) {
+  return res.status(200).json({
+    status: "ok",
+    service: "marketpulse-api"
+  });
+}
+
 export const checkHealth = asyncHandler(async (req, res) => {
   const health = await getHealthStatus();
 

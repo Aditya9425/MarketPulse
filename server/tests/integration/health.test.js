@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import app from "../../src/app.js";
 import * as database from "../../src/config/database.js";
+import * as demoDatabase from "../../src/config/demoDatabase.js";
 import { validateEnv } from "../../src/config/env.js";
 import ApiError from "../../src/utils/ApiError.js";
 import { errorHandler } from "../../src/middleware/errorHandler.js";
@@ -14,6 +15,41 @@ import { notFound } from "../../src/middleware/notFound.js";
 describe("Backend Foundation Integration Tests", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe("GET /health", () => {
+    it("returns 200 with minimal JSON payload and no authentication required", async () => {
+      const res = await request(app).get("/health");
+
+      expect(res.status).toBe(200);
+      expect(res.headers["content-type"]).toMatch(/application\/json/i);
+      expect(res.headers["x-powered-by"]).toBeUndefined();
+      expect(res.headers["x-request-id"]).toBeTruthy();
+      expect(res.body).toEqual({
+        status: "ok",
+        service: "marketpulse-api"
+      });
+    });
+
+    it("does not perform any production or demo database checks", async () => {
+      const prodHealthSpy = vi.spyOn(database, "checkDatabaseHealth");
+      const demoHealthSpy = vi.spyOn(demoDatabase, "checkDemoDatabaseHealth");
+
+      const res = await request(app).get("/health");
+
+      expect(res.status).toBe(200);
+      expect(prodHealthSpy).not.toHaveBeenCalled();
+      expect(demoHealthSpy).not.toHaveBeenCalled();
+    });
+
+    it("supports HEAD /health with 200 for lightweight uptime monitors", async () => {
+      const prodHealthSpy = vi.spyOn(database, "checkDatabaseHealth");
+
+      const res = await request(app).head("/health");
+
+      expect(res.status).toBe(200);
+      expect(prodHealthSpy).not.toHaveBeenCalled();
+    });
   });
 
   describe("GET /api/v1/health", () => {

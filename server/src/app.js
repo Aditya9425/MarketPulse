@@ -9,6 +9,7 @@ import { apiRateLimiter } from "./middleware/rateLimiter.js";
 import { notFound } from "./middleware/notFound.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import healthRoutes from "./modules/health/health.routes.js";
+import { checkLiveness } from "./modules/health/health.controller.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import demoRoutes from "./modules/demo/demo.routes.js";
 import companyRoutes from "./modules/companies/company.routes.js";
@@ -35,6 +36,8 @@ export function createApp() {
   app.use(express.urlencoded({ extended: true, limit: "100kb" }));
   app.use(cookieParser());
   app.use(requestLogger);
+
+  app.get("/health", checkLiveness);
 
   app.use("/api/v1", apiRateLimiter);
   app.use("/api/v1/health", healthRoutes);
