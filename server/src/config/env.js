@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { DEFAULT_BUSINESS_TIMEZONE, isValidIanaTimeZone } from "../utils/timezone.js";
+import { assertSafeDemoMongoUri } from "./demoUriGuard.js";
 
 const rootEnvPath = path.resolve(import.meta.dirname, "../../../.env");
 if (process.env.NODE_ENV !== "test" && fs.existsSync(rootEnvPath)) {
@@ -97,7 +98,17 @@ const envSchema = z
     ENQUIRY_IP_RATE_LIMIT_MAX: z.coerce.number().int().min(1).max(10000).default(15),
     ENQUIRY_PAYLOAD_HMAC_ACTIVE_KEY_ID: z.string().trim().min(1).default("k1"),
     ENQUIRY_PAYLOAD_HMAC_KEYS: z.string().trim().optional().default(""),
-    RATE_LIMIT_HMAC_SECRET: z.string().trim().optional().default("")
+    RATE_LIMIT_HMAC_SECRET: z.string().trim().optional().default(""),
+    DEMO_ACCESS_ENABLED: z
+      .enum(["true", "false"])
+      .optional()
+      .default("false")
+      .transform((value) => value === "true"),
+    MONGODB_DEMO_URI: z.string().trim().optional().default(""),
+    DEMO_SESSION_TTL_MINUTES: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.coerce.number().int().min(15).max(120).default(60)
+    )
   })
   .superRefine((data, ctx) => {
     const uri = data.MONGODB_URI;
@@ -115,6 +126,30 @@ const envSchema = z
         path: ["MONGODB_URI"],
         message: "MONGODB_URI must be a valid MongoDB connection string"
       });
+    }
+
+    if (data.DEMO_ACCESS_ENABLED && !data.MONGODB_DEMO_URI) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["MONGODB_DEMO_URI"],
+        message: "MONGODB_DEMO_URI is required when DEMO_ACCESS_ENABLED is true"
+      });
+    }
+
+    if (data.MONGODB_DEMO_URI) {
+      const validProdUri = uri && /^mongodb(\+srv)?:\/\/.+/.test(uri) ? uri : "";
+      try {
+        assertSafeDemoMongoUri(data.MONGODB_DEMO_URI, {
+          productionUri: validProdUri,
+          allowTestDemoDb: data.NODE_ENV === "test"
+        });
+      } catch (err) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["MONGODB_DEMO_URI"],
+          message: err.message
+        });
+      }
     }
 
     if (data.NODE_ENV !== "test") {

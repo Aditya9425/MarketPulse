@@ -7,11 +7,24 @@ const logger = pino({
     paths: [
       "req.headers.authorization",
       "req.headers.cookie",
+      'req.headers["x-csrf-token"]',
+      'req.headers["x-demo-csrf-token"]',
+      'res.headers["set-cookie"]',
       "*.password",
       "*.passwordHash",
       "*.token",
       "*.refreshToken",
-      "*.secret"
+      "*.secret",
+      "*.demoCsrfToken",
+      "*.sessionToken",
+      "*.rawSessionToken",
+      "*.rawToken",
+      "*.sessionTokenHash",
+      "*.ticket",
+      "*.ticketHash",
+      "*.contextToken",
+      "*.mp_demo_session",
+      "*.mp_demo_csrf"
     ],
     censor: "[REDACTED]"
   },

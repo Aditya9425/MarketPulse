@@ -78,6 +78,7 @@ jobs:
     env:
       NODE_ENV: test
       TEST_MONGODB_URI: mongodb://127.0.0.1:27017/marketpulse_test?replicaSet=rs0
+      TEST_DEMO_MONGODB_URI: mongodb://127.0.0.1:27017/marketpulse_test_demo?replicaSet=rs0
 
     steps:
       - name: Checkout repository
@@ -123,7 +124,8 @@ jobs:
             tests/integration/p7-03-db-integration.test.js \
             tests/integration/p7-04-company-campaigns-api.test.js \
             tests/integration/p7-05-db-integration.test.js \
-            tests/integration/p8-db-integration.test.js
+            tests/integration/p8-db-integration.test.js \
+            tests/integration/d03b-demo-db-integration.test.js
 
       - name: Stop isolated MongoDB container
         if: always()

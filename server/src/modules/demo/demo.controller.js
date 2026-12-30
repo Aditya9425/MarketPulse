@@ -1,0 +1,66 @@
+import { env } from "../../config/env.js";
+import ApiError from "../../utils/ApiError.js";
+import ApiResponse from "../../utils/ApiResponse.js";
+import { asyncHandler } from "../../utils/asyncHandler.js";
+import { clearDemoCookies, DEMO_SESSION_COOKIE_NAME, setDemoCookies } from "./demoCookies.js";
+import * as demoService from "./demo.service.js";
+
+export const getStatus = asyncHandler(async (_req, res) => {
+  const status = await demoService.getDemoStatus();
+  res.status(200).json(new ApiResponse(status, "Demo status retrieved"));
+});
+
+export const createSession = asyncHandler(async (req, res) => {
+  const origin = new URL(env.CLIENT_URL).origin;
+  const existingDemoToken = req.cookies?.[DEMO_SESSION_COOKIE_NAME] || null;
+
+  try {
+    const { rawSessionToken, csrfToken, principal } = await demoService.createDemoSession({
+      existingDemoToken,
+      origin,
+      ip: req.ip || "",
+      userAgent: req.get("user-agent") || ""
+    });
+
+    setDemoCookies(res, { rawSessionToken, csrfToken });
+
+    res.status(201).json(
+      new ApiResponse(
+        {
+          ...principal,
+          demoCsrfToken: csrfToken
+        },
+        "Demo session created"
+      )
+    );
+  } catch (err) {
+    clearDemoCookies(res);
+    throw err;
+  }
+});
+
+export const getCurrentSession = asyncHandler(async (req, res) => {
+  const principal = demoService.getCurrentDemoSession(req.demoSession);
+  res.status(200).json(new ApiResponse(principal, "Current demo session retrieved"));
+});
+
+export const logout = asyncHandler(async (req, res) => {
+  const rawDemoToken = req.cookies?.[DEMO_SESSION_COOKIE_NAME] || null;
+
+  if (!rawDemoToken) {
+    clearDemoCookies(res);
+    res.status(200).json(new ApiResponse({}, "Demo session ended"));
+    return;
+  }
+
+  try {
+    if (!env.DEMO_ACCESS_ENABLED) {
+      throw new ApiError(503, "DEMO_UNAVAILABLE", "Demo access is currently unavailable");
+    }
+    await demoService.revokeDemoSessionByToken(rawDemoToken);
+  } finally {
+    clearDemoCookies(res);
+  }
+
+  res.status(200).json(new ApiResponse({}, "Demo session ended"));
+});
