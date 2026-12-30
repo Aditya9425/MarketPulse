@@ -20,7 +20,12 @@ import {
   ENQUIRY_PROCESSING_STATES
 } from "../constants/activity.js";
 import { CAMPAIGN_STATUSES } from "../constants/campaign.js";
-import { COMPANY_SIZES, COMPANY_STATUSES, INTENT_CLASSIFICATIONS } from "../constants/company.js";
+import {
+  COMPANY_SIZES,
+  COMPANY_STATUSES,
+  COMPANY_STATUS_VALUES,
+  INTENT_CLASSIFICATIONS
+} from "../constants/company.js";
 import { LEAD_STATUSES } from "../constants/lead.js";
 import { ROLES } from "../constants/roles.js";
 
@@ -137,7 +142,7 @@ export function buildDemoDataset({ anchorDate = new Date(DEMO_SEED_ANCHOR_ISO) }
       85,
       240000000,
       COMPANY_SIZES.MEDIUM,
-      COMPANY_STATUSES.ACTIVE_PROSPECT,
+      COMPANY_STATUSES.CUSTOMER,
       88,
       userIds.rep1,
       140
@@ -151,7 +156,7 @@ export function buildDemoDataset({ anchorDate = new Date(DEMO_SEED_ANCHOR_ISO) }
       240,
       680000000,
       COMPANY_SIZES.LARGE,
-      COMPANY_STATUSES.QUALIFIED,
+      COMPANY_STATUSES.PROSPECT,
       92,
       userIds.manager,
       130
@@ -165,7 +170,7 @@ export function buildDemoDataset({ anchorDate = new Date(DEMO_SEED_ANCHOR_ISO) }
       140,
       920000000,
       COMPANY_SIZES.LARGE,
-      COMPANY_STATUSES.ACTIVE_PROSPECT,
+      COMPANY_STATUSES.PROSPECT,
       76,
       userIds.rep2,
       118
@@ -193,7 +198,7 @@ export function buildDemoDataset({ anchorDate = new Date(DEMO_SEED_ANCHOR_ISO) }
       110,
       310000000,
       COMPANY_SIZES.LARGE,
-      COMPANY_STATUSES.QUALIFIED,
+      COMPANY_STATUSES.CUSTOMER,
       81,
       userIds.rep2,
       95
@@ -221,7 +226,7 @@ export function buildDemoDataset({ anchorDate = new Date(DEMO_SEED_ANCHOR_ISO) }
       62,
       185000000,
       COMPANY_SIZES.MEDIUM,
-      COMPANY_STATUSES.ACTIVE_PROSPECT,
+      COMPANY_STATUSES.PROSPECT,
       67,
       userIds.rep2,
       70
@@ -277,7 +282,7 @@ export function buildDemoDataset({ anchorDate = new Date(DEMO_SEED_ANCHOR_ISO) }
       42,
       110000000,
       COMPANY_SIZES.MEDIUM,
-      COMPANY_STATUSES.QUALIFIED,
+      COMPANY_STATUSES.PROSPECT,
       71,
       userIds.manager,
       20
@@ -291,7 +296,7 @@ export function buildDemoDataset({ anchorDate = new Date(DEMO_SEED_ANCHOR_ISO) }
       75,
       165000000,
       COMPANY_SIZES.MEDIUM,
-      COMPANY_STATUSES.ACTIVE_PROSPECT,
+      COMPANY_STATUSES.PROSPECT,
       60,
       userIds.rep2,
       12
@@ -860,6 +865,11 @@ export function validateDemoDatasetIntegrity(dataset) {
   }
 
   for (const company of dataset.companies) {
+    if (!COMPANY_STATUS_VALUES.includes(company.status)) {
+      throw new Error(
+        `Demo dataset safety violation: invalid company status (${String(company.status)}) on ${company.name}`
+      );
+    }
     if (!userIds.has(String(company.assignedTo)) || !userIds.has(String(company.createdBy))) {
       throw new Error(`Invalid user reference on company ${company.name}`);
     }

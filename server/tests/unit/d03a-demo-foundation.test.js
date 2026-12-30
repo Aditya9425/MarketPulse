@@ -2,6 +2,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import mongoose from "mongoose";
 import { describe, expect, it, vi } from "vitest";
+import { COMPANY_STATUS_VALUES } from "../../src/constants/company.js";
 import { validateEnv } from "../../src/config/env.js";
 import {
   assertSafeDemoConnectionDbName,
@@ -814,6 +815,17 @@ describe("D-03a: Guarded demo seed script hardening (F-01, F-11, F-12, F-13)", (
     expect(first.users.every((u) => u.role !== ROLES.ADMIN)).toBe(true);
     expect(first.users.every((u) => u.email.endsWith(".invalid"))).toBe(true);
     expect(first.contacts.every((c) => c.email.endsWith(".invalid"))).toBe(true);
+    expect(first.companies.every((c) => COMPANY_STATUS_VALUES.includes(c.status))).toBe(true);
+  });
+
+  it("rejects undefined or invalid company status values before raw writes (D-07.2a)", () => {
+    const missingStatus = buildDemoDataset();
+    missingStatus.companies[0].status = undefined;
+    expect(() => validateDemoDatasetIntegrity(missingStatus)).toThrow(/invalid company status/i);
+
+    const invalidStatus = buildDemoDataset();
+    invalidStatus.companies[0].status = "ACTIVE_PROSPECT";
+    expect(() => validateDemoDatasetIntegrity(invalidStatus)).toThrow(/invalid company status/i);
   });
 
   it("rejects schema violations before raw collection writes (F-11)", () => {
