@@ -3,6 +3,7 @@ import rateLimit from "express-rate-limit";
 import { env } from "../../config/env.js";
 import { validate } from "../../middleware/validate.js";
 import * as demoController from "./demo.controller.js";
+import demoDataRoutes from "./demoData.routes.js";
 import { demoLogoutSchema, startDemoSessionSchema } from "./demo.validation.js";
 import { demoCsrfProtection } from "./demoCsrf.middleware.js";
 import { DEMO_SESSION_COOKIE_NAME } from "./demoCookies.js";
@@ -93,5 +94,7 @@ router.post(
   validate(demoLogoutSchema),
   demoController.logout
 );
+
+router.use("/data", demoDataRoutes);
 
 export default router;

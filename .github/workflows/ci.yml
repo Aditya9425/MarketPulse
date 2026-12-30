@@ -125,7 +125,8 @@ jobs:
             tests/integration/p7-04-company-campaigns-api.test.js \
             tests/integration/p7-05-db-integration.test.js \
             tests/integration/p8-db-integration.test.js \
-            tests/integration/d03b-demo-db-integration.test.js
+            tests/integration/d03b-demo-db-integration.test.js \
+            tests/integration/d04-demo-data-api.test.js
 
       - name: Stop isolated MongoDB container
         if: always()
