@@ -174,18 +174,25 @@ demoHandoffTicketSchema.statics.hashTicket = hashDemoHandoffTicket;
 
 /**
  * Atomically consume an unexpired, unrevoked, single-use handoff ticket matching
- * the exact audience and registered target origin.
+ * the exact audience, registered target origin, and (when provided) bound parent session.
  *
  * Fails closed immediately (returning null without querying MongoDB) when any
  * input parameter is malformed or unexpected.
  *
- * @param {{ ticketHash: string, audience: string, targetOrigin: string, now?: Date }} params
+ * @param {{
+ *   ticketHash: string,
+ *   audience: string,
+ *   targetOrigin: string,
+ *   parentDemoSessionId?: string,
+ *   now?: Date
+ * }} params
  * @returns {Promise<object | null>}
  */
 demoHandoffTicketSchema.statics.consumeTicket = function consumeTicket({
   ticketHash,
   audience,
   targetOrigin,
+  parentDemoSessionId,
   now = new Date()
 } = {}) {
   if (
@@ -199,18 +206,27 @@ demoHandoffTicketSchema.statics.consumeTicket = function consumeTicket({
     return Promise.resolve(null);
   }
 
-  return this.findOneAndUpdate(
-    {
-      ticketHash,
-      audience,
-      targetOrigin,
-      consumedAt: null,
-      revokedAt: null,
-      expiresAt: { $gt: now }
-    },
-    { $set: { consumedAt: now } },
-    { new: true }
-  ).lean();
+  if (
+    parentDemoSessionId !== undefined &&
+    (typeof parentDemoSessionId !== "string" || !parentDemoSessionId.trim())
+  ) {
+    return Promise.resolve(null);
+  }
+
+  const filter = {
+    ticketHash,
+    audience,
+    targetOrigin,
+    consumedAt: null,
+    revokedAt: null,
+    expiresAt: { $gt: now }
+  };
+
+  if (parentDemoSessionId !== undefined) {
+    filter.parentDemoSessionId = parentDemoSessionId.trim();
+  }
+
+  return this.findOneAndUpdate(filter, { $set: { consumedAt: now } }, { new: true }).lean();
 };
 
 /**

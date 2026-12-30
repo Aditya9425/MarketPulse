@@ -9,7 +9,7 @@
     "start": "node src/server.js",
     "bootstrap:admin": "node src/scripts/bootstrapAdmin.js",
     "test": "vitest run",
-    "test:db": "vitest run --fileParallelism=false tests/integration/p2-db-integration.test.js tests/integration/p3-db-integration.test.js tests/integration/p6-db-integration.test.js tests/integration/p7-03-db-integration.test.js tests/integration/p7-04-company-campaigns-api.test.js tests/integration/p7-05-db-integration.test.js tests/integration/p8-db-integration.test.js tests/integration/d03b-demo-db-integration.test.js tests/integration/d04-demo-data-api.test.js",
+    "test:db": "vitest run --fileParallelism=false tests/integration/p2-db-integration.test.js tests/integration/p3-db-integration.test.js tests/integration/p6-db-integration.test.js tests/integration/p7-03-db-integration.test.js tests/integration/p7-04-company-campaigns-api.test.js tests/integration/p7-05-db-integration.test.js tests/integration/p8-db-integration.test.js tests/integration/d03b-demo-db-integration.test.js tests/integration/d04-demo-data-api.test.js tests/integration/d06-demo-handoff.test.js",
     "test:watch": "vitest"
   },
   "dependencies": {

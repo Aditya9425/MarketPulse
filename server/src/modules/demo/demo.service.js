@@ -5,8 +5,9 @@ import logger from "../../config/logger.js";
 import ApiError from "../../utils/ApiError.js";
 import { generateCsrfToken, generateOpaqueToken } from "../../utils/tokens.js";
 import { buildDemoPrincipal } from "./demoPolicy.js";
-import { generateDemoSessionId, hashDemoSessionToken } from "./demoSession.model.js";
+import { hashDemoSessionToken, generateDemoSessionId } from "./demoSession.model.js";
 import { DEMO_SESSION_TOKEN_REGEX } from "./demoSession.middleware.js";
+import { revokePendingHandoffTicketsForSession } from "./demoHandoff.service.js";
 
 function computeIpHashPrefix(ip) {
   if (!ip || typeof ip !== "string") {
@@ -182,6 +183,7 @@ export async function revokeDemoSessionByToken(rawDemoToken, { now = new Date() 
     });
 
     if (revoked) {
+      await revokePendingHandoffTicketsForSession(existing.sessionId, { now });
       logger.info(
         {
           principalType: "demo",

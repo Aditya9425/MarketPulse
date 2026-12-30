@@ -29,8 +29,8 @@ function createSubmissionId() {
   return `evt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
 }
 
-export function Contact({ consentStatus }) {
-  const turnstileSiteKey = import.meta.env?.VITE_TURNSTILE_SITE_KEY || "";
+export function Contact({ consentStatus, demoMode = false }) {
+  const turnstileSiteKey = demoMode ? "" : import.meta.env?.VITE_TURNSTILE_SITE_KEY || "";
   const [form, setForm] = useState(INITIAL_FORM);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -111,6 +111,11 @@ export function Contact({ consentStatus }) {
     event.preventDefault();
     setError("");
     setSuccessInfo(null);
+
+    if (demoMode) {
+      setError("Enquiry submission is disabled in demo mode so no production records are created.");
+      return;
+    }
 
     if (
       !form.firstName.trim() ||
@@ -210,6 +215,16 @@ export function Contact({ consentStatus }) {
           <CardTitle className="text-lg">Demonstration Request Form</CardTitle>
         </CardHeader>
         <CardContent className="space-y-5">
+          {demoMode && (
+            <div
+              role="status"
+              className="rounded-lg border border-[var(--gold-border)] bg-[var(--gold-soft)] px-4 py-3 text-sm text-[var(--text)]"
+            >
+              <strong>Demo Mode:</strong> Enquiry submission is disabled in this preview so no
+              production CRM or tracking records are created.
+            </div>
+          )}
+
           {error && (
             <div
               role="alert"
@@ -341,9 +356,15 @@ export function Contact({ consentStatus }) {
             )}
 
             <div className="flex items-center justify-end pt-1">
-              <Button type="submit" size="lg" disabled={submitting}>
+              <Button type="submit" size="lg" disabled={submitting || demoMode}>
                 <Send className="h-4 w-4" aria-hidden="true" />
-                <span>{submitting ? "Submitting..." : "Submit Enquiry"}</span>
+                <span>
+                  {demoMode
+                    ? "Disabled in Demo Mode"
+                    : submitting
+                      ? "Submitting..."
+                      : "Submit Enquiry"}
+                </span>
               </Button>
             </div>
           </form>

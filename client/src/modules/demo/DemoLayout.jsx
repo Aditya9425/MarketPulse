@@ -4,9 +4,11 @@ import {
   Building2,
   Clock,
   Contact,
+  ExternalLink,
   Eye,
   Inbox,
   LayoutGrid,
+  Loader2,
   Lock,
   LogOut,
   Megaphone,
@@ -17,6 +19,7 @@ import { ConfirmDialog } from "../../components/common/ConfirmDialog.jsx";
 import { ThemeToggle } from "../../components/common/ThemeToggle.jsx";
 import { useDemoAuth } from "../../hooks/useDemoAuth.js";
 import { MarketPulseMark } from "../marketing/components/MarketPulseMark.jsx";
+import { createDemoHandoff } from "./demo.service.js";
 import "./demo.css";
 
 const DEMO_NAV_ITEMS = [
@@ -42,15 +45,75 @@ function formatRemainingTime(expiresAt) {
   return `${totalMinutes}m left`;
 }
 
+const DEMO_HANDOFF_FRAGMENT_REGEX = /^#demoTicket=[a-f0-9]{64}$/;
+
+/**
+ * Strictly validate an Aurelia demo handoff redirect destination using URL parsing.
+ * Enforces exact origin match, root pathname, empty query string, exact 64-hex
+ * `#demoTicket=` fragment format, and `https:` in production builds.
+ */
+export function isValidHandoffRedirect(
+  handoffUrl,
+  targetOrigin,
+  { isProd = Boolean(import.meta.env?.PROD) } = {}
+) {
+  if (typeof handoffUrl !== "string" || typeof targetOrigin !== "string") {
+    return false;
+  }
+  try {
+    const parsedTarget = new URL(targetOrigin);
+    if (parsedTarget.origin !== targetOrigin) return false;
+    if (
+      isProd
+        ? parsedTarget.protocol !== "https:"
+        : !["http:", "https:"].includes(parsedTarget.protocol)
+    ) {
+      return false;
+    }
+    const parsedUrl = new URL(handoffUrl);
+    return (
+      parsedUrl.origin === parsedTarget.origin &&
+      parsedUrl.pathname === "/" &&
+      parsedUrl.search === "" &&
+      DEMO_HANDOFF_FRAGMENT_REGEX.test(parsedUrl.hash)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function DemoLayout() {
   const { demoUser, demoMeta, logoutDemo } = useDemoAuth();
   const navigate = useNavigate();
 
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
+  const [handoffBusy, setHandoffBusy] = useState(false);
+  const [handoffError, setHandoffError] = useState("");
   const [remainingText, setRemainingText] = useState(() =>
     formatRemainingTime(demoMeta?.expiresAt)
   );
+
+  const handleOpenAureliaDemo = async () => {
+    if (handoffBusy) return;
+    setHandoffError("");
+    setHandoffBusy(true);
+    try {
+      const handoff = await createDemoHandoff();
+      const targetOrigin = handoff?.targetOrigin;
+      const handoffUrl = handoff?.handoffUrl;
+      if (!isValidHandoffRedirect(handoffUrl, targetOrigin)) {
+        throw new Error("Invalid Aurelia handoff destination returned by server");
+      }
+      window.location.assign(handoffUrl);
+    } catch (err) {
+      setHandoffError(
+        err?.message || "Unable to open Aurelia ERP demo right now. Please try again."
+      );
+    } finally {
+      setHandoffBusy(false);
+    }
+  };
 
   useEffect(() => {
     setRemainingText(formatRemainingTime(demoMeta?.expiresAt));
@@ -100,6 +163,19 @@ export function DemoLayout() {
           <button
             type="button"
             className="mp-btn mp-btn-sm"
+            onClick={handleOpenAureliaDemo}
+            disabled={handoffBusy}
+          >
+            {handoffBusy ? (
+              <Loader2 size={14} className="mp-login-spinner" aria-hidden="true" />
+            ) : (
+              <ExternalLink size={14} strokeWidth={1.85} aria-hidden="true" />
+            )}
+            <span>{handoffBusy ? "Opening..." : "Open Aurelia ERP Demo"}</span>
+          </button>
+          <button
+            type="button"
+            className="mp-btn mp-btn-sm"
             onClick={() => setLogoutDialogOpen(true)}
           >
             <LogOut size={14} strokeWidth={1.85} aria-hidden="true" />
@@ -107,6 +183,16 @@ export function DemoLayout() {
           </button>
         </div>
       </div>
+
+      {handoffError && (
+        <div
+          className="mp-demo-notice mp-demo-notice-danger"
+          role="alert"
+          style={{ borderRadius: 0, borderLeft: "none", borderRight: "none" }}
+        >
+          <span>{handoffError}</span>
+        </div>
+      )}
 
       <header className="mp-header">
         <div className="mp-brand">

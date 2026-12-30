@@ -4,9 +4,15 @@ import { env } from "../../config/env.js";
 import { validate } from "../../middleware/validate.js";
 import * as demoController from "./demo.controller.js";
 import demoDataRoutes from "./demoData.routes.js";
-import { demoLogoutSchema, startDemoSessionSchema } from "./demo.validation.js";
+import {
+  createDemoHandoffSchema,
+  demoLogoutSchema,
+  exchangeDemoHandoffSchema,
+  startDemoSessionSchema
+} from "./demo.validation.js";
 import { demoCsrfProtection } from "./demoCsrf.middleware.js";
 import { DEMO_SESSION_COOKIE_NAME } from "./demoCookies.js";
+import { authorizeDemoHandoffCreate } from "./demoHandoff.service.js";
 import { requireDemoOrigin } from "./demoOrigin.middleware.js";
 import { authorizeDemoAction, DEMO_ACTIONS } from "./demoPolicy.js";
 import {
@@ -23,6 +29,11 @@ export const DEMO_RATE_LIMIT_CONFIG = Object.freeze({
   session: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 10 }),
   me: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 120 }),
   logout: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 30 })
+});
+
+export const DEMO_HANDOFF_RATE_LIMIT_CONFIG = Object.freeze({
+  create: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 20 }),
+  exchange: Object.freeze({ windowMs: 15 * 60 * 1000, limit: 30 })
 });
 
 function demoRateLimitHandler(req, res) {
@@ -55,6 +66,10 @@ const demoStatusRateLimiter = createDemoRateLimiter(DEMO_RATE_LIMIT_CONFIG.statu
 const demoSessionRateLimiter = createDemoRateLimiter(DEMO_RATE_LIMIT_CONFIG.session);
 const demoMeRateLimiter = createDemoRateLimiter(DEMO_RATE_LIMIT_CONFIG.me);
 const demoLogoutRateLimiter = createDemoRateLimiter(DEMO_RATE_LIMIT_CONFIG.logout);
+const demoHandoffCreateRateLimiter = createDemoRateLimiter(DEMO_HANDOFF_RATE_LIMIT_CONFIG.create);
+const demoHandoffExchangeRateLimiter = createDemoRateLimiter(
+  DEMO_HANDOFF_RATE_LIMIT_CONFIG.exchange
+);
 
 const router = Router();
 
@@ -93,6 +108,27 @@ router.post(
   conditionalDemoLogoutCsrf,
   validate(demoLogoutSchema),
   demoController.logout
+);
+
+router.post(
+  "/handoff",
+  demoEnabledGuard,
+  demoHandoffCreateRateLimiter,
+  requireDemoOrigin(() => new URL(env.CLIENT_URL).origin),
+  authenticateDemoSession,
+  demoCsrfProtection,
+  authorizeDemoHandoffCreate,
+  validate(createDemoHandoffSchema),
+  demoController.createHandoff
+);
+
+router.post(
+  "/handoff/exchange",
+  demoEnabledGuard,
+  demoHandoffExchangeRateLimiter,
+  requireDemoOrigin(() => new URL(env.DEMO_WEBSITE_URL).origin),
+  validate(exchangeDemoHandoffSchema),
+  demoController.exchangeHandoff
 );
 
 router.use("/data", demoDataRoutes);

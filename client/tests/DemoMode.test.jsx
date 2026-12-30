@@ -10,6 +10,7 @@ import * as authService from "../src/modules/auth/auth.service.js";
 import * as demoApiModule from "../src/modules/demo/demoApi.js";
 import { Link } from "react-router-dom";
 import * as demoService from "../src/modules/demo/demo.service.js";
+import { isValidHandoffRedirect } from "../src/modules/demo/DemoLayout.jsx";
 
 vi.mock("recharts", async () => {
   const actual = await vi.importActual("recharts");
@@ -488,6 +489,63 @@ describe("D-05 Frontend Demo Integration", () => {
     expect(screen.queryByRole("dialog", { name: /enquiry details/i })).not.toBeInTheDocument();
   });
 
+  it("validates Aurelia handoff redirect destinations strictly using URL parsing", () => {
+    const validTicket = "a".repeat(64);
+    expect(
+      isValidHandoffRedirect(
+        `http://localhost:5174/#demoTicket=${validTicket}`,
+        "http://localhost:5174",
+        {
+          isProd: false
+        }
+      )
+    ).toBe(true);
+    expect(
+      isValidHandoffRedirect(
+        `http://localhost:5174/#demoTicket=${validTicket}`,
+        "http://localhost:5174",
+        { isProd: true }
+      )
+    ).toBe(false);
+    expect(
+      isValidHandoffRedirect(
+        `https://aurelia.example.com/#demoTicket=${validTicket}`,
+        "https://aurelia.example.com",
+        { isProd: true }
+      )
+    ).toBe(true);
+    expect(
+      isValidHandoffRedirect(
+        `https://aurelia.example.com/?x=1#demoTicket=${validTicket}`,
+        "https://aurelia.example.com",
+        { isProd: true }
+      )
+    ).toBe(false);
+    expect(
+      isValidHandoffRedirect(
+        `https://aurelia.example.com/other#demoTicket=${validTicket}`,
+        "https://aurelia.example.com",
+        { isProd: true }
+      )
+    ).toBe(false);
+    expect(
+      isValidHandoffRedirect(
+        `https://evil.example.com/#demoTicket=${validTicket}`,
+        "https://aurelia.example.com",
+        { isProd: true }
+      )
+    ).toBe(false);
+    expect(
+      isValidHandoffRedirect(
+        "https://aurelia.example.com/#demoTicket=bad",
+        "https://aurelia.example.com",
+        {
+          isProd: true
+        }
+      )
+    ).toBe(false);
+  });
+
   it("resets demo session restore flag when navigating out of demo routes via SPA link", async () => {
     const user = userEvent.setup();
     const meSpy = vi
@@ -517,5 +575,23 @@ describe("D-05 Frontend Demo Integration", () => {
 
     expect(await screen.findByRole("heading", { name: /welcome, demo/i })).toBeInTheDocument();
     expect(meSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows inline error if Aurelia handoff returns an invalid non-fragment destination", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(demoService, "getCurrentDemoSession").mockResolvedValue(buildDemoSessionPayload());
+    const handoffSpy = vi.spyOn(demoService, "createDemoHandoff").mockResolvedValue({
+      targetOrigin: "http://localhost:5174",
+      handoffUrl: "http://localhost:5174/?demoTicket=should_not_use_query"
+    });
+
+    renderFullApp("/demo/dashboard");
+    await screen.findByRole("heading", { name: /welcome, demo/i });
+
+    await user.click(screen.getByRole("button", { name: /open aurelia erp demo/i }));
+    expect(handoffSpy).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /invalid aurelia handoff destination/i
+    );
   });
 });

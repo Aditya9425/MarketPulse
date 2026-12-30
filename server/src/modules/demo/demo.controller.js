@@ -4,6 +4,7 @@ import ApiResponse from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
 import { clearDemoCookies, DEMO_SESSION_COOKIE_NAME, setDemoCookies } from "./demoCookies.js";
 import * as demoService from "./demo.service.js";
+import * as demoHandoffService from "./demoHandoff.service.js";
 
 export const getStatus = asyncHandler(async (_req, res) => {
   const status = await demoService.getDemoStatus();
@@ -63,4 +64,21 @@ export const logout = asyncHandler(async (req, res) => {
   }
 
   res.status(200).json(new ApiResponse({}, "Demo session ended"));
+});
+
+export const createHandoff = asyncHandler(async (req, res) => {
+  const handoff = await demoHandoffService.createDemoHandoffTicket({
+    demoSession: req.demoSession
+  });
+  res.status(201).json(new ApiResponse(handoff, "Demo handoff ticket created"));
+});
+
+export const exchangeHandoff = asyncHandler(async (req, res) => {
+  const targetOrigin = new URL(env.DEMO_WEBSITE_URL).origin;
+  const context = await demoHandoffService.exchangeDemoHandoffTicket({
+    rawTicket: req.validated.body.ticket,
+    audience: req.validated.body.audience,
+    targetOrigin
+  });
+  res.status(200).json(new ApiResponse(context, "Demo handoff ticket exchanged"));
 });

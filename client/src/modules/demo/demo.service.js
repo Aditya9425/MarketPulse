@@ -50,6 +50,11 @@ export async function logoutDemoSession() {
   }
 }
 
+export async function createDemoHandoff() {
+  const response = await demoApi.post("/handoff", {});
+  return response.data.data;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Demo Read-Only Data APIs (D-04 — all 17 endpoints)                         */
 /* -------------------------------------------------------------------------- */

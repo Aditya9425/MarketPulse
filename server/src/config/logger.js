@@ -22,6 +22,7 @@ const logger = pino({
       "*.sessionTokenHash",
       "*.ticket",
       "*.ticketHash",
+      "*.handoffUrl",
       "*.contextToken",
       "*.mp_demo_session",
       "*.mp_demo_csrf"
