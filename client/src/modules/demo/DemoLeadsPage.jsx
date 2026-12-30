@@ -130,123 +130,130 @@ export function DemoLeadsPage() {
       </div>
 
       <section className="mp-card" aria-label="Lead filters">
-        <div className="mp-form-inline">
-          <div className="mp-field">
-            <label className="mp-label" htmlFor="demo-ld-search">
-              Search
-            </label>
-            <input
-              id="demo-ld-search"
-              className="mp-input"
-              type="search"
-              placeholder="Search lead title..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
+        <div className="mp-demo-filter-stack">
+          <div className="mp-demo-filter-grid mp-demo-filter-grid-leads">
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-ld-search">
+                Search
+              </label>
+              <input
+                id="demo-ld-search"
+                className="mp-input"
+                type="search"
+                placeholder="Search lead title..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-ld-status">
+                Status
+              </label>
+              <select
+                id="demo-ld-status"
+                className="mp-select"
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All statuses</option>
+                {LEAD_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-ld-company">
+                Company
+              </label>
+              <select
+                id="demo-ld-company"
+                className="mp-select"
+                value={companyId}
+                onChange={(e) => {
+                  setCompanyId(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All companies</option>
+                {companies.map((c) => (
+                  <option key={c._id} value={c._id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-ld-followup">
+                Follow-Up
+              </label>
+              <select
+                id="demo-ld-followup"
+                className="mp-select"
+                value={followUpDue}
+                onChange={(e) => {
+                  setFollowUpDue(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All</option>
+                <option value="true">Due / Overdue</option>
+              </select>
+            </div>
           </div>
-          <div className="mp-field" style={{ maxWidth: 150 }}>
-            <label className="mp-label" htmlFor="demo-ld-status">
-              Status
-            </label>
-            <select
-              id="demo-ld-status"
-              className="mp-select"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All statuses</option>
-              {LEAD_STATUSES.map((s) => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
+
+          <div className="mp-demo-filter-toolbar">
+            <div className="mp-demo-filter-sort-group">
+              <div className="mp-field">
+                <label className="mp-label" htmlFor="demo-ld-sort">
+                  Sort By
+                </label>
+                <select
+                  id="demo-ld-sort"
+                  className="mp-select"
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="createdAt">Created Date</option>
+                  <option value="estimatedValue">Deal Value</option>
+                  <option value="nextFollowUpAt">Follow-Up Date</option>
+                  <option value="title">Title</option>
+                  <option value="status">Status</option>
+                </select>
+              </div>
+              <div className="mp-field">
+                <label className="mp-label" htmlFor="demo-ld-order">
+                  Order
+                </label>
+                <select
+                  id="demo-ld-order"
+                  className="mp-select"
+                  value={sortOrder}
+                  onChange={(e) => {
+                    setSortOrder(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="desc">Descending</option>
+                  <option value="asc">Ascending</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" className="mp-btn" onClick={handleReset}>
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>Reset</span>
+            </button>
           </div>
-          <div className="mp-field">
-            <label className="mp-label" htmlFor="demo-ld-company">
-              Company
-            </label>
-            <select
-              id="demo-ld-company"
-              className="mp-select"
-              value={companyId}
-              onChange={(e) => {
-                setCompanyId(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All companies</option>
-              {companies.map((c) => (
-                <option key={c._id} value={c._id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="mp-field" style={{ maxWidth: 145 }}>
-            <label className="mp-label" htmlFor="demo-ld-followup">
-              Follow-Up
-            </label>
-            <select
-              id="demo-ld-followup"
-              className="mp-select"
-              value={followUpDue}
-              onChange={(e) => {
-                setFollowUpDue(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All</option>
-              <option value="true">Due / Overdue</option>
-            </select>
-          </div>
-          <div className="mp-field" style={{ maxWidth: 155 }}>
-            <label className="mp-label" htmlFor="demo-ld-sort">
-              Sort By
-            </label>
-            <select
-              id="demo-ld-sort"
-              className="mp-select"
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="createdAt">Created Date</option>
-              <option value="estimatedValue">Deal Value</option>
-              <option value="nextFollowUpAt">Follow-Up Date</option>
-              <option value="title">Title</option>
-              <option value="status">Status</option>
-            </select>
-          </div>
-          <div className="mp-field" style={{ maxWidth: 130 }}>
-            <label className="mp-label" htmlFor="demo-ld-order">
-              Order
-            </label>
-            <select
-              id="demo-ld-order"
-              className="mp-select"
-              value={sortOrder}
-              onChange={(e) => {
-                setSortOrder(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
-          </div>
-          <button type="button" className="mp-btn" onClick={handleReset}>
-            <RotateCcw size={14} aria-hidden="true" />
-            <span>Reset</span>
-          </button>
         </div>
       </section>
 

@@ -136,133 +136,140 @@ export function DemoCompaniesPage() {
       </div>
 
       <section className="mp-card" aria-label="Company filters">
-        <div className="mp-form-inline">
-          <div className="mp-field">
-            <label className="mp-label" htmlFor="demo-co-search">
-              Search
-            </label>
-            <input
-              id="demo-co-search"
-              className="mp-input"
-              type="search"
-              placeholder="Name, industry or website..."
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
+        <div className="mp-demo-filter-stack">
+          <div className="mp-demo-filter-grid mp-demo-filter-grid-companies">
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-co-search">
+                Search
+              </label>
+              <input
+                id="demo-co-search"
+                className="mp-input"
+                type="search"
+                placeholder="Name, industry or website..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-co-industry">
+                Industry
+              </label>
+              <input
+                id="demo-co-industry"
+                className="mp-input"
+                type="text"
+                placeholder="e.g. Retail"
+                value={industry}
+                onChange={(e) => {
+                  setIndustry(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-co-location">
+                Location
+              </label>
+              <input
+                id="demo-co-location"
+                className="mp-input"
+                type="text"
+                placeholder="City, state or country"
+                value={location}
+                onChange={(e) => {
+                  setLocation(e.target.value);
+                  setPage(1);
+                }}
+              />
+            </div>
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-co-size">
+                Size
+              </label>
+              <select
+                id="demo-co-size"
+                className="mp-select"
+                value={companySize}
+                onChange={(e) => {
+                  setCompanySize(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All sizes</option>
+                <option value="Small">Small</option>
+                <option value="Medium">Medium</option>
+                <option value="Large">Large</option>
+              </select>
+            </div>
+            <div className="mp-field">
+              <label className="mp-label" htmlFor="demo-co-status">
+                Status
+              </label>
+              <select
+                id="demo-co-status"
+                className="mp-select"
+                value={status}
+                onChange={(e) => {
+                  setStatus(e.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="">All statuses</option>
+                <option value="Prospect">Prospect</option>
+                <option value="Customer">Customer</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </div>
           </div>
-          <div className="mp-field">
-            <label className="mp-label" htmlFor="demo-co-industry">
-              Industry
-            </label>
-            <input
-              id="demo-co-industry"
-              className="mp-input"
-              type="text"
-              placeholder="e.g. Retail"
-              value={industry}
-              onChange={(e) => {
-                setIndustry(e.target.value);
-                setPage(1);
-              }}
-            />
+
+          <div className="mp-demo-filter-toolbar">
+            <div className="mp-demo-filter-sort-group">
+              <div className="mp-field">
+                <label className="mp-label" htmlFor="demo-co-sort">
+                  Sort By
+                </label>
+                <select
+                  id="demo-co-sort"
+                  className="mp-select"
+                  value={sortBy}
+                  onChange={(e) => {
+                    setSortBy(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="createdAt">Created Date</option>
+                  <option value="name">Name</option>
+                  <option value="intentScore">Intent Score</option>
+                  <option value="status">Status</option>
+                </select>
+              </div>
+              <div className="mp-field">
+                <label className="mp-label" htmlFor="demo-co-order">
+                  Order
+                </label>
+                <select
+                  id="demo-co-order"
+                  className="mp-select"
+                  value={sortOrder}
+                  onChange={(e) => {
+                    setSortOrder(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="desc">Descending</option>
+                  <option value="asc">Ascending</option>
+                </select>
+              </div>
+            </div>
+            <button type="button" className="mp-btn" onClick={handleReset}>
+              <RotateCcw size={14} aria-hidden="true" />
+              <span>Reset</span>
+            </button>
           </div>
-          <div className="mp-field">
-            <label className="mp-label" htmlFor="demo-co-location">
-              Location
-            </label>
-            <input
-              id="demo-co-location"
-              className="mp-input"
-              type="text"
-              placeholder="City, state or country"
-              value={location}
-              onChange={(e) => {
-                setLocation(e.target.value);
-                setPage(1);
-              }}
-            />
-          </div>
-          <div className="mp-field" style={{ maxWidth: 140 }}>
-            <label className="mp-label" htmlFor="demo-co-size">
-              Size
-            </label>
-            <select
-              id="demo-co-size"
-              className="mp-select"
-              value={companySize}
-              onChange={(e) => {
-                setCompanySize(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All sizes</option>
-              <option value="Small">Small</option>
-              <option value="Medium">Medium</option>
-              <option value="Large">Large</option>
-            </select>
-          </div>
-          <div className="mp-field" style={{ maxWidth: 150 }}>
-            <label className="mp-label" htmlFor="demo-co-status">
-              Status
-            </label>
-            <select
-              id="demo-co-status"
-              className="mp-select"
-              value={status}
-              onChange={(e) => {
-                setStatus(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="">All statuses</option>
-              <option value="Prospect">Prospect</option>
-              <option value="Customer">Customer</option>
-              <option value="Inactive">Inactive</option>
-            </select>
-          </div>
-          <div className="mp-field" style={{ maxWidth: 160 }}>
-            <label className="mp-label" htmlFor="demo-co-sort">
-              Sort By
-            </label>
-            <select
-              id="demo-co-sort"
-              className="mp-select"
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="createdAt">Created Date</option>
-              <option value="name">Name</option>
-              <option value="intentScore">Intent Score</option>
-              <option value="status">Status</option>
-            </select>
-          </div>
-          <div className="mp-field" style={{ maxWidth: 130 }}>
-            <label className="mp-label" htmlFor="demo-co-order">
-              Order
-            </label>
-            <select
-              id="demo-co-order"
-              className="mp-select"
-              value={sortOrder}
-              onChange={(e) => {
-                setSortOrder(e.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="desc">Descending</option>
-              <option value="asc">Ascending</option>
-            </select>
-          </div>
-          <button type="button" className="mp-btn" onClick={handleReset}>
-            <RotateCcw size={14} aria-hidden="true" />
-            <span>Reset</span>
-          </button>
         </div>
       </section>
 

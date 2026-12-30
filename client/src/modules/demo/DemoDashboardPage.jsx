@@ -313,7 +313,7 @@ export function DemoDashboardPage() {
             onRetry={() => fetchOverview(appliedFilters)}
           />
         ) : visibleKpis.length > 0 ? (
-          <div className="mp-kpi-grid">
+          <div className="mp-kpi-grid mp-demo-kpi-grid">
             {visibleKpis.map((item) => {
               const Icon = item.icon;
               const rawValue = kpis[item.key];

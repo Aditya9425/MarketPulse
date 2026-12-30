@@ -142,7 +142,7 @@ export function DemoEnquiriesPage() {
       </div>
 
       <section className="mp-card" aria-label="Enquiry filters">
-        <div className="mp-form-inline">
+        <div className="mp-demo-filter-grid mp-demo-filter-grid-enquiries">
           <div className="mp-field">
             <label className="mp-label" htmlFor="demo-enq-search">
               Search
@@ -180,7 +180,7 @@ export function DemoEnquiriesPage() {
               ))}
             </select>
           </div>
-          <div className="mp-field" style={{ maxWidth: 165 }}>
+          <div className="mp-field">
             <label className="mp-label" htmlFor="demo-enq-match">
               Match Status
             </label>
@@ -199,7 +199,7 @@ export function DemoEnquiriesPage() {
               <option value="ambiguous">Ambiguous</option>
             </select>
           </div>
-          <div className="mp-field" style={{ maxWidth: 165 }}>
+          <div className="mp-field">
             <label className="mp-label" htmlFor="demo-enq-state">
               Processing State
             </label>
@@ -342,7 +342,7 @@ export function DemoEnquiriesPage() {
             }
           }}
         >
-          <div className="mp-card mp-modal mp-stack" style={{ maxWidth: 560 }}>
+          <div className="mp-card mp-modal mp-stack" style={{ maxWidth: 640 }}>
             <div className="mp-table-header-row" style={{ marginBottom: 0 }}>
               <h3 id="demo-enquiry-dialog-title" className="mp-section-title" style={{ margin: 0 }}>
                 Enquiry Details (Read-Only)
@@ -363,7 +363,7 @@ export function DemoEnquiriesPage() {
             ) : detailError ? (
               <ErrorState message={detailError} />
             ) : (
-              <dl className="mp-detail-grid">
+              <dl className="mp-detail-grid mp-demo-detail-grid">
                 <div>
                   <dt className="text-secondary">Name</dt>
                   <dd>
@@ -372,11 +372,11 @@ export function DemoEnquiriesPage() {
                 </div>
                 <div>
                   <dt className="text-secondary">Email (Fictional)</dt>
-                  <dd>{selectedEnquiry.email || "—"}</dd>
+                  <dd className="mp-demo-email-value">{selectedEnquiry.email || "—"}</dd>
                 </div>
                 <div>
                   <dt className="text-secondary">Phone</dt>
-                  <dd>{selectedEnquiry.phone || "—"}</dd>
+                  <dd className="mp-demo-nowrap">{selectedEnquiry.phone || "—"}</dd>
                 </div>
                 <div>
                   <dt className="text-secondary">Designation</dt>

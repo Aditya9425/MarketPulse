@@ -39,6 +39,11 @@ function formatMonthLabel(ym) {
   return `${label} ${match[1]}`;
 }
 
+function formatIndustryTick(label) {
+  if (typeof label !== "string") return "";
+  return label.length > 18 ? `${label.slice(0, 17).trimEnd()}…` : label;
+}
+
 const CHART_TOOLTIP_STYLE = {
   backgroundColor: "var(--bg-secondary)",
   border: "1px solid var(--border-color)",
@@ -129,10 +134,10 @@ export default function DashboardCharts({ charts, basePath = "" }) {
             <ChartEmptyState message="No leads found in your scope." />
           ) : (
             <div className="mp-chart-container">
-              <ResponsiveContainer width="100%" height={240}>
+              <ResponsiveContainer width="100%" height={272}>
                 <BarChart
                   data={leadsByStatusData}
-                  margin={{ top: 20, right: 12, left: -16, bottom: 4 }}
+                  margin={{ top: 20, right: 14, left: -8, bottom: 26 }}
                 >
                   <defs>
                     <linearGradient id="mpBarPrimary" x1="0" y1="0" x2="0" y2="1">
@@ -147,7 +152,11 @@ export default function DashboardCharts({ charts, basePath = "" }) {
                   />
                   <XAxis
                     dataKey="status"
-                    tick={AXIS_TICK_STYLE}
+                    interval={0}
+                    angle={-25}
+                    textAnchor="end"
+                    height={52}
+                    tick={{ ...AXIS_TICK_STYLE, fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                   />
@@ -198,10 +207,10 @@ export default function DashboardCharts({ charts, basePath = "" }) {
             <ChartEmptyState message="No companies available to categorize." />
           ) : (
             <div className="mp-chart-container">
-              <ResponsiveContainer width="100%" height={240}>
+              <ResponsiveContainer width="100%" height={272}>
                 <BarChart
                   data={companiesByIndustryData}
-                  margin={{ top: 12, right: 12, left: -16, bottom: 4 }}
+                  margin={{ top: 20, right: 14, left: 22, bottom: 48 }}
                 >
                   <defs>
                     <linearGradient id="mpBarSecondary" x1="0" y1="0" x2="0" y2="1">
@@ -216,7 +225,12 @@ export default function DashboardCharts({ charts, basePath = "" }) {
                   />
                   <XAxis
                     dataKey="industry"
-                    tick={AXIS_TICK_STYLE}
+                    interval={0}
+                    angle={-30}
+                    textAnchor="end"
+                    height={72}
+                    tickFormatter={formatIndustryTick}
+                    tick={{ ...AXIS_TICK_STYLE, fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                   />

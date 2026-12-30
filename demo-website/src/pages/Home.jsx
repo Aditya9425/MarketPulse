@@ -225,7 +225,7 @@ export function Home({ onDownloadBrochure }) {
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center lg:flex-nowrap">
             <Button asChild variant="outline">
               <Link to="/contact">
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />

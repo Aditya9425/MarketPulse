@@ -116,7 +116,7 @@ export function DemoContactsPage() {
       </div>
 
       <section className="mp-card" aria-label="Contact filters">
-        <div className="mp-form-inline">
+        <div className="mp-demo-filter-grid mp-demo-filter-grid-contacts">
           <div className="mp-field">
             <label className="mp-label" htmlFor="demo-ct-search">
               Search
@@ -154,7 +154,7 @@ export function DemoContactsPage() {
               ))}
             </select>
           </div>
-          <div className="mp-field" style={{ maxWidth: 160 }}>
+          <div className="mp-field">
             <label className="mp-label" htmlFor="demo-ct-sort">
               Sort By
             </label>
@@ -173,7 +173,7 @@ export function DemoContactsPage() {
               <option value="email">Email</option>
             </select>
           </div>
-          <div className="mp-field" style={{ maxWidth: 130 }}>
+          <div className="mp-field">
             <label className="mp-label" htmlFor="demo-ct-order">
               Order
             </label>
@@ -255,8 +255,8 @@ export function DemoContactsPage() {
                         )}
                       </td>
                       <td>{contact.email || "—"}</td>
-                      <td>{contact.phone || "—"}</td>
-                      <td>{formatBusinessDate(contact.createdAt)}</td>
+                      <td className="mp-demo-nowrap">{contact.phone || "—"}</td>
+                      <td className="mp-demo-nowrap">{formatBusinessDate(contact.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
