@@ -89,6 +89,165 @@ describe("Vercel Routing Middleware (Shared-Secret Proxy)", () => {
     ]);
   });
 
+  it("strips stale Content-Encoding and Content-Length after fetch decompression while preserving status, body, security headers, no-store, and multiple Set-Cookie headers", async () => {
+    process.env.RENDER_ORIGIN = "https://api.onrender.com";
+    process.env.PROXY_SHARED_SECRET = VALID_SECRET;
+
+    const payload401 = JSON.stringify({
+      success: false,
+      error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password", details: [] }
+    });
+    const payload200 = JSON.stringify({
+      success: true,
+      data: { user: { id: "u1" }, csrfToken: "c".repeat(64) }
+    });
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async () => {
+        const headers = new Headers({
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Encoding": "br",
+          "Content-Length": "42",
+          "X-Content-Type-Options": "nosniff",
+          "X-Frame-Options": "SAMEORIGIN",
+          "Strict-Transport-Security": "max-age=31536000; includeSubDomains"
+        });
+        headers.append("Set-Cookie", "mp_access_token=old; Path=/api/v1; HttpOnly; Secure");
+        headers.append("Set-Cookie", "mp_csrf_token=tok; Path=/; Secure");
+        return new Response(payload401, {
+          status: 401,
+          statusText: "Unauthorized",
+          headers
+        });
+      })
+      .mockImplementationOnce(async () => {
+        const headers = new Headers({
+          "Content-Type": "application/json; charset=utf-8",
+          "Content-Encoding": "gzip",
+          "Content-Length": "37"
+        });
+        headers.append(
+          "Set-Cookie",
+          "mp_access_token=a1; Path=/api/v1; HttpOnly; Secure; SameSite=Lax"
+        );
+        headers.append(
+          "Set-Cookie",
+          "mp_refresh_token=r1; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax"
+        );
+        headers.append("Set-Cookie", "mp_csrf_token=c1; Path=/; Secure; SameSite=Lax");
+        return new Response(payload200, {
+          status: 200,
+          statusText: "OK",
+          headers
+        });
+      });
+
+    const res401 = await clientMiddleware(
+      new Request("https://app.example.com/api/v1/auth/login", {
+        method: "POST",
+        headers: {
+          Origin: "https://app.example.com",
+          "Content-Type": "application/json",
+          "Accept-Encoding": "gzip, deflate, br"
+        },
+        body: JSON.stringify({ email: "a@b.com", password: "wrong" })
+      })
+    );
+
+    expect(res401.status).toBe(401);
+    expect(res401.headers.get("content-encoding")).toBeNull();
+    expect(res401.headers.get("content-length")).toBeNull();
+    expect(res401.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(res401.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res401.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(res401.headers.get("strict-transport-security")).toBe(
+      "max-age=31536000; includeSubDomains"
+    );
+    expect(res401.headers.get("cache-control")).toBe("no-store, max-age=0");
+    expect(res401.headers.getSetCookie()).toEqual([
+      "mp_access_token=old; Path=/api/v1; HttpOnly; Secure",
+      "mp_csrf_token=tok; Path=/; Secure"
+    ]);
+    expect(await res401.json()).toEqual(JSON.parse(payload401));
+
+    const res200 = await clientMiddleware(
+      new Request("https://app.example.com/api/v1/auth/login", {
+        method: "POST",
+        headers: {
+          Origin: "https://app.example.com",
+          "Content-Type": "application/json",
+          "Accept-Encoding": "gzip, br"
+        },
+        body: JSON.stringify({ email: "a@b.com", password: "correct" })
+      })
+    );
+
+    expect(res200.status).toBe(200);
+    expect(res200.headers.get("content-encoding")).toBeNull();
+    expect(res200.headers.get("content-length")).toBeNull();
+    expect(res200.headers.get("cache-control")).toBe("no-store, max-age=0");
+    expect(res200.headers.getSetCookie()).toEqual([
+      "mp_access_token=a1; Path=/api/v1; HttpOnly; Secure; SameSite=Lax",
+      "mp_refresh_token=r1; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Lax",
+      "mp_csrf_token=c1; Path=/; Secure; SameSite=Lax"
+    ]);
+    expect(await res200.json()).toEqual(JSON.parse(payload200));
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("strips stale Content-Encoding and Content-Length in demo-website middleware while preserving status, body, security headers, no-store, and multiple Set-Cookie headers", async () => {
+    process.env.RENDER_ORIGIN = "https://api.onrender.com";
+    process.env.PROXY_SHARED_SECRET = VALID_SECRET;
+
+    const payload = JSON.stringify({
+      success: true,
+      data: { active: true, mode: "read_only" }
+    });
+
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(async () => {
+      const headers = new Headers({
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Encoding": "br",
+        "Content-Length": "28",
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "SAMEORIGIN"
+      });
+      headers.append("Set-Cookie", "mp_demo_a=1; Path=/; HttpOnly; Secure; SameSite=Lax");
+      headers.append("Set-Cookie", "mp_demo_b=2; Path=/; Secure; SameSite=Lax");
+      return new Response(payload, {
+        status: 200,
+        statusText: "OK",
+        headers
+      });
+    });
+
+    const res = await demoMiddleware(
+      new Request("https://demo.example.com/api/v1/demo/handoff/exchange", {
+        method: "POST",
+        headers: {
+          Origin: "https://demo.example.com",
+          "Content-Type": "application/json",
+          "Accept-Encoding": "gzip, deflate, br"
+        },
+        body: JSON.stringify({ ticket: "a".repeat(64), audience: "aurelia-erp" })
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-encoding")).toBeNull();
+    expect(res.headers.get("content-length")).toBeNull();
+    expect(res.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    expect(res.headers.get("cache-control")).toBe("no-store, max-age=0");
+    expect(res.headers.getSetCookie()).toEqual([
+      "mp_demo_a=1; Path=/; HttpOnly; Secure; SameSite=Lax",
+      "mp_demo_b=2; Path=/; Secure; SameSite=Lax"
+    ]);
+    expect(await res.json()).toEqual(JSON.parse(payload));
+  });
+
   it("returns 502 BACKEND_UNAVAILABLE when upstream Render fetch fails", async () => {
     process.env.RENDER_ORIGIN = "https://api.onrender.com";
     process.env.PROXY_SHARED_SECRET = VALID_SECRET;

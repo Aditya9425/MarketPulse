@@ -83,11 +83,17 @@ function buildUpstreamHeaders(incomingHeaders, proxySecret, clientIp) {
   return headers;
 }
 
+const RESPONSE_METADATA_HEADERS_TO_STRIP = new Set(["content-encoding", "content-length"]);
+
 function buildResponseHeaders(upstreamHeaders) {
   const headers = new Headers();
   for (const [key, value] of upstreamHeaders.entries()) {
     const lower = key.toLowerCase();
-    if (HOP_BY_HOP_HEADERS.has(lower) || lower === "set-cookie") {
+    if (
+      HOP_BY_HOP_HEADERS.has(lower) ||
+      RESPONSE_METADATA_HEADERS_TO_STRIP.has(lower) ||
+      lower === "set-cookie"
+    ) {
       continue;
     }
     headers.append(key, value);
