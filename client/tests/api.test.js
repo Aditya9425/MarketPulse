@@ -1,10 +1,22 @@
 import axios, { AxiosError } from "axios";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import api, { normalizeApiError, setUnauthorizedHandler } from "../src/services/api.js";
+import api, {
+  clearCsrfToken,
+  COLD_START_TIMEOUT_MS,
+  DEFAULT_TIMEOUT_MS,
+  getCsrfToken,
+  normalizeApiError,
+  setCsrfToken,
+  setUnauthorizedHandler
+} from "../src/services/api.js";
+import * as authService from "../src/modules/auth/auth.service.js";
 
 describe("API Client, Error Normalization, CSRF & Single-Flight Refresh", () => {
   afterEach(() => {
+    clearCsrfToken();
     setUnauthorizedHandler(null);
+    window.localStorage.clear();
+    window.sessionStorage.clear();
     document.cookie = "mp_csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
     vi.restoreAllMocks();
   });
@@ -38,12 +50,24 @@ describe("API Client, Error Normalization, CSRF & Single-Flight Refresh", () => 
     });
   });
 
-  it("normalizes timeout errors", () => {
-    const err = new AxiosError("timeout of 15000ms exceeded", "ECONNABORTED");
+  it("normalizes timeout and gateway unavailable (502/503/504) errors distinctly", () => {
+    const err = new AxiosError("timeout of 20000ms exceeded", "ECONNABORTED");
     expect(normalizeApiError(err)).toMatchObject({
       status: null,
       code: "REQUEST_TIMEOUT"
     });
+    expect(normalizeApiError(err).message).toMatch(/waking up/i);
+
+    for (const status of [502, 503, 504]) {
+      const gatewayErr = new AxiosError("Gateway error", "ERR_BAD_RESPONSE", undefined, undefined, {
+        status,
+        data: "<html>Bad Gateway</html>"
+      });
+      expect(normalizeApiError(gatewayErr)).toMatchObject({
+        status,
+        code: "BACKEND_UNAVAILABLE"
+      });
+    }
   });
 
   it("normalizes network errors with no server response", () => {
@@ -173,6 +197,92 @@ describe("API Client, Error Normalization, CSRF & Single-Flight Refresh", () => 
     } finally {
       api.defaults.adapter = originalAdapter;
     }
+  });
+
+  it("captures rotated csrfToken from /auth/refresh BEFORE retrying original mutation", async () => {
+    setCsrfToken("old-csrf-token");
+    const originalAdapter = api.defaults.adapter;
+    const sentCsrfHeaders = [];
+    let refreshCalls = 0;
+
+    api.defaults.adapter = async (config) => {
+      if (config.url === "/auth/refresh") {
+        refreshCalls += 1;
+        return {
+          data: { success: true, data: { user: { id: "u1" }, csrfToken: "new-rotated-csrf" } },
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config
+        };
+      }
+
+      sentCsrfHeaders.push({
+        retry: Boolean(config._retry),
+        csrf: config.headers?.["X-CSRF-Token"]
+      });
+
+      if (!config._retry) {
+        throw new AxiosError("Unauthorized", "ERR_BAD_REQUEST", config, undefined, {
+          status: 401,
+          data: {
+            success: false,
+            error: { code: "INVALID_ACCESS_TOKEN", message: "Expired", details: [] }
+          },
+          config
+        });
+      }
+
+      return { data: { ok: true }, status: 200, statusText: "OK", headers: {}, config };
+    };
+
+    try {
+      const res = await api.post("/companies", { name: "Test" });
+      expect(res.status).toBe(200);
+      expect(refreshCalls).toBe(1);
+      expect(getCsrfToken()).toBe("new-rotated-csrf");
+      expect(sentCsrfHeaders).toEqual([
+        { retry: false, csrf: "old-csrf-token" },
+        { retry: true, csrf: "new-rotated-csrf" }
+      ]);
+      expect(window.localStorage.length).toBe(0);
+      expect(window.sessionStorage.length).toBe(0);
+    } finally {
+      api.defaults.adapter = originalAdapter;
+    }
+  });
+
+  it("captures CSRF token on login/acceptInvitation, clears on logout, and uses cold-start timeout on getCurrentUser", async () => {
+    expect(api.defaults.timeout).toBe(DEFAULT_TIMEOUT_MS);
+
+    const postSpy = vi
+      .spyOn(api, "post")
+      .mockResolvedValueOnce({
+        data: { data: { user: { id: "u1" }, csrfToken: "login-csrf-123" } }
+      })
+      .mockResolvedValueOnce({
+        data: { data: { user: { id: "u2" }, csrfToken: "invite-csrf-456" } }
+      })
+      .mockRejectedValueOnce(new Error("Network down"));
+
+    const getSpy = vi.spyOn(api, "get").mockResolvedValueOnce({
+      data: { data: { user: { id: "u1" } } }
+    });
+
+    await authService.login({ email: "a@b.com", password: "secret" });
+    expect(getCsrfToken()).toBe("login-csrf-123");
+
+    await authService.acceptInvitation({ token: "tok", password: "secret" });
+    expect(getCsrfToken()).toBe("invite-csrf-456");
+
+    await authService.getCurrentUser();
+    expect(getSpy).toHaveBeenCalledWith("/auth/me", { timeout: COLD_START_TIMEOUT_MS });
+
+    await expect(authService.logout()).rejects.toThrow("Network down");
+    expect(getCsrfToken()).toBeNull();
+    expect(postSpy).toHaveBeenCalledTimes(3);
+    expect(window.localStorage.length).toBe(0);
+    expect(window.sessionStorage.length).toBe(0);
   });
 
   it("uses axios.isAxiosError cleanly", () => {

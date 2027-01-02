@@ -1,3 +1,5 @@
+import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { z } from "zod";
 import { env } from "../config/env.js";
 import { connectDatabase, disconnectDatabase } from "../config/database.js";
@@ -66,7 +68,7 @@ export async function bootstrapInitialAdmin(rawConfig = env) {
 }
 
 const isDirectExecution =
-  process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href;
+  process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
 
 if (isDirectExecution) {
   connectDatabase()

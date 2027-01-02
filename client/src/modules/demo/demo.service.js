@@ -1,3 +1,4 @@
+import { COLD_START_TIMEOUT_MS } from "../../services/api.js";
 import demoApi, {
   clearDemoCsrfToken,
   hydrateDemoCsrfFromCookie,
@@ -19,7 +20,7 @@ function cleanParams(params = {}) {
 /* -------------------------------------------------------------------------- */
 
 export async function getDemoStatus({ signal } = {}) {
-  const response = await demoApi.get("/status", { signal });
+  const response = await demoApi.get("/status", { signal, timeout: COLD_START_TIMEOUT_MS });
   return response.data.data;
 }
 
@@ -36,9 +37,14 @@ export async function startDemoSession() {
 }
 
 export async function getCurrentDemoSession({ signal } = {}) {
-  const response = await demoApi.get("/me", { signal });
-  hydrateDemoCsrfFromCookie();
-  return response.data.data;
+  const response = await demoApi.get("/me", { signal, timeout: COLD_START_TIMEOUT_MS });
+  const data = response.data.data;
+  if (data?.demoCsrfToken) {
+    setDemoCsrfToken(data.demoCsrfToken);
+  } else {
+    hydrateDemoCsrfFromCookie();
+  }
+  return data;
 }
 
 export async function logoutDemoSession() {

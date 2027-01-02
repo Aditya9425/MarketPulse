@@ -10,7 +10,7 @@
     "demo-website"
   ],
   "engines": {
-    "node": ">=20.0.0",
+    "node": ">=20.19.0",
     "npm": ">=10.0.0"
   },
   "scripts": {
@@ -20,6 +20,7 @@
     "format:check": "prettier --check .",
     "test:server": "npm test --workspace=server",
     "test:client": "npm test --workspace=client",
+    "test:demo": "npm test --workspace=demo-website",
     "build:client": "npm run build --workspace=client",
     "build:demo": "npm run build --workspace=demo-website",
     "test:e2e": "playwright test"

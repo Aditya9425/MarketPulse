@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, ArrowLeft, Clock, Eye, Gem, Menu, X } from "lucide-react";
 import { Link, NavLink, Outlet } from "react-router-dom";
+import { getDemoEntryReturnUrl, sanitizeReturnUrl } from "../demo/demoContext.js";
 import { cn } from "../lib/utils.js";
 import { ConsentBanner } from "./ConsentBanner.jsx";
 import { ThemeToggle } from "./ThemeToggle.jsx";
@@ -38,7 +39,7 @@ export function DemoLayout({
   demoExchanging = false,
   demoError = "",
   demoExpired = false,
-  demoReturnUrl = "http://localhost:5173/demo",
+  demoReturnUrl = getDemoEntryReturnUrl(),
   onDismissDemoError,
   onExitDemoMode
 }) {
@@ -80,7 +81,7 @@ export function DemoLayout({
                 </span>
               )}
               <a
-                href={demoReturnUrl}
+                href={sanitizeReturnUrl(demoReturnUrl)}
                 className="inline-flex items-center gap-1 font-medium text-[var(--text)] underline underline-offset-4 hover:opacity-80"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />

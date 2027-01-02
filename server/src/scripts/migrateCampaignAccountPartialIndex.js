@@ -158,6 +158,7 @@ if (isDirectExecution) {
   connectDatabase()
     .then(() => migrateCampaignAccountPartialIndex({ dryRun }))
     .then(async (result) => {
+      // eslint-disable-next-line no-console
       console.log(
         JSON.stringify(
           {
@@ -184,6 +185,7 @@ if (isDirectExecution) {
     })
     .catch(async (error) => {
       logger.error({ err: error.message }, "CampaignAccount index migration failed");
+      // eslint-disable-next-line no-console
       console.error(error.message);
       await disconnectDatabase().catch(() => {});
       process.exit(1);

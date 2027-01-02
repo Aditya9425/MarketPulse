@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AuthContext } from "../../context/AuthContext.js";
-import { setUnauthorizedHandler } from "../../services/api.js";
+import { clearCsrfToken, setUnauthorizedHandler } from "../../services/api.js";
 import * as authService from "../../modules/auth/auth.service.js";
 
 const SESSION_EXPIRED_CODES = new Set([
@@ -29,6 +29,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler((err) => {
+      clearCsrfToken();
       setUser(null);
       if (err?.code && SESSION_EXPIRED_CODES.has(err.code)) {
         setSessionNotice("Your session expired or was revoked. Please sign in again.");

@@ -2,8 +2,10 @@ import crypto from "node:crypto";
 import { env } from "../config/env.js";
 import logger from "../config/logger.js";
 import ApiError from "../utils/ApiError.js";
+import { buildAllowedOriginsSet, normalizeOrigin } from "../utils/origin.js";
+import { getTrustedClientIp } from "./proxyAuth.js";
 
-const ALLOWED_ORIGINS = new Set([env.CLIENT_URL, env.DEMO_WEBSITE_URL]);
+const ALLOWED_ORIGINS = buildAllowedOriginsSet([env.CLIENT_URL, env.DEMO_WEBSITE_URL]);
 const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 const TURNSTILE_TIMEOUT_MS = 3000;
 const EMAIL_TELEMETRY_WINDOW_MS = 15 * 60 * 1000;
@@ -30,18 +32,23 @@ function constantTimeEquals(a, b) {
  */
 export function requireTrackingOrigin(req, _res, next) {
   const origin = req.get("origin");
-  if (origin) {
-    if (!ALLOWED_ORIGINS.has(origin)) {
+  if (origin !== undefined) {
+    const normalizedOrigin = normalizeOrigin(origin);
+    if (
+      !normalizedOrigin ||
+      normalizedOrigin !== origin ||
+      !ALLOWED_ORIGINS.has(normalizedOrigin)
+    ) {
       return next(new ApiError(403, "TRACKING_ORIGIN_DENIED", "Tracking origin is not allowed"));
     }
     return next();
   }
 
   const referer = req.get("referer");
-  if (referer) {
+  if (referer !== undefined && referer.trim()) {
     try {
-      const refererOrigin = new URL(referer).origin;
-      if (!ALLOWED_ORIGINS.has(refererOrigin)) {
+      const refererOrigin = normalizeOrigin(new URL(referer).origin);
+      if (!refererOrigin || !ALLOWED_ORIGINS.has(refererOrigin)) {
         return next(new ApiError(403, "TRACKING_ORIGIN_DENIED", "Tracking referer is not allowed"));
       }
       return next();
@@ -100,7 +107,7 @@ export function recordEmailAbuseSignal(email, req = null) {
       {
         emailHmacPrefix: hashPrefix,
         count: existing.count,
-        ip: req?.ip || null,
+        ip: getTrustedClientIp(req) || null,
         requestId: req?.id || null
       },
       "Repeated enquiry submissions detected for email hash"
@@ -186,7 +193,7 @@ export async function verifyTurnstileToken(req, _res, next) {
   try {
     const verification = await callTurnstileSiteverify({
       token,
-      remoteip: req.ip,
+      remoteip: getTrustedClientIp(req),
       idempotencyKey
     });
 

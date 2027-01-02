@@ -1,8 +1,15 @@
 import { env } from "../../config/env.js";
+import { getTrustedClientIp } from "../../middleware/proxyAuth.js";
 import ApiError from "../../utils/ApiError.js";
 import ApiResponse from "../../utils/ApiResponse.js";
 import { asyncHandler } from "../../utils/asyncHandler.js";
-import { clearDemoCookies, DEMO_SESSION_COOKIE_NAME, setDemoCookies } from "./demoCookies.js";
+import {
+  clearDemoCookies,
+  DEMO_CSRF_COOKIE_NAME,
+  DEMO_SESSION_COOKIE_NAME,
+  setDemoCookies
+} from "./demoCookies.js";
+import { isValidDemoCsrfToken } from "./demoCsrf.middleware.js";
 import * as demoService from "./demo.service.js";
 import * as demoHandoffService from "./demoHandoff.service.js";
 
@@ -19,7 +26,7 @@ export const createSession = asyncHandler(async (req, res) => {
     const { rawSessionToken, csrfToken, principal } = await demoService.createDemoSession({
       existingDemoToken,
       origin,
-      ip: req.ip || "",
+      ip: getTrustedClientIp(req),
       userAgent: req.get("user-agent") || ""
     });
 
@@ -42,7 +49,11 @@ export const createSession = asyncHandler(async (req, res) => {
 
 export const getCurrentSession = asyncHandler(async (req, res) => {
   const principal = demoService.getCurrentDemoSession(req.demoSession);
-  res.status(200).json(new ApiResponse(principal, "Current demo session retrieved"));
+  const cookieCsrf = req.cookies?.[DEMO_CSRF_COOKIE_NAME];
+  const payload = isValidDemoCsrfToken(cookieCsrf)
+    ? { ...principal, demoCsrfToken: cookieCsrf }
+    : principal;
+  res.status(200).json(new ApiResponse(payload, "Current demo session retrieved"));
 });
 
 export const logout = asyncHandler(async (req, res) => {

@@ -1,21 +1,33 @@
-import api from "../../services/api.js";
+import api, { clearCsrfToken, COLD_START_TIMEOUT_MS, setCsrfToken } from "../../services/api.js";
 
 export async function fetchCsrfToken() {
   const response = await api.get("/auth/csrf");
-  return response.data.data;
+  const data = response.data.data;
+  if (data?.csrfToken) {
+    setCsrfToken(data.csrfToken);
+  }
+  return data;
 }
 
 export async function login(credentials) {
   const response = await api.post("/auth/login", credentials);
-  return response.data.data.user;
+  const data = response.data.data;
+  if (data?.csrfToken) {
+    setCsrfToken(data.csrfToken);
+  }
+  return data.user;
 }
 
 export async function logout() {
-  await api.post("/auth/logout");
+  try {
+    await api.post("/auth/logout");
+  } finally {
+    clearCsrfToken();
+  }
 }
 
 export async function getCurrentUser() {
-  const response = await api.get("/auth/me");
+  const response = await api.get("/auth/me", { timeout: COLD_START_TIMEOUT_MS });
   return response.data.data.user;
 }
 
@@ -31,7 +43,11 @@ export async function verifyInvitation(token) {
 
 export async function acceptInvitation(payload) {
   const response = await api.post("/auth/invitations/accept", payload);
-  return response.data.data.user;
+  const data = response.data.data;
+  if (data?.csrfToken) {
+    setCsrfToken(data.csrfToken);
+  }
+  return data.user;
 }
 
 export async function createInvitation(payload) {

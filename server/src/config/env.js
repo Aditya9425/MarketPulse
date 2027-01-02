@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { DEFAULT_BUSINESS_TIMEZONE, isValidIanaTimeZone } from "../utils/timezone.js";
+import { isLoopbackOrigin, normalizeOrigin } from "../utils/origin.js";
 import { assertSafeDemoMongoUri } from "./demoUriGuard.js";
 
 const rootEnvPath = path.resolve(import.meta.dirname, "../../../.env");
@@ -62,8 +63,21 @@ const envSchema = z
     REFRESH_TOKEN_EXPIRES_IN: z.string().trim().min(1).default("7d"),
     BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(10).max(14).default(12),
     INVITATION_EXPIRES_HOURS: z.coerce.number().int().min(1).max(168).default(48),
-    CLIENT_URL: z.string().url().default("http://localhost:5173"),
-    DEMO_WEBSITE_URL: z.string().url().default("http://localhost:5174"),
+    CLIENT_URL: z
+      .string()
+      .trim()
+      .default("http://localhost:5173")
+      .refine((value) => normalizeOrigin(value) !== null, {
+        message: "CLIENT_URL must be a valid http:// or https:// URL without embedded credentials"
+      }),
+    DEMO_WEBSITE_URL: z
+      .string()
+      .trim()
+      .default("http://localhost:5174")
+      .refine((value) => normalizeOrigin(value) !== null, {
+        message:
+          "DEMO_WEBSITE_URL must be a valid http:// or https:// URL without embedded credentials"
+      }),
     COOKIE_SECURE: z
       .enum(["true", "false"])
       .default("false")
@@ -85,6 +99,12 @@ const envSchema = z
     ADMIN_BOOTSTRAP_FIRST_NAME: z.string().trim().default("System"),
     ADMIN_BOOTSTRAP_LAST_NAME: z.string().trim().default("Admin"),
     TRUST_PROXY: z.string().trim().optional().default("false"),
+    PROXY_SECRET_ENFORCED: z
+      .enum(["true", "false"])
+      .optional()
+      .default("false")
+      .transform((value) => value === "true"),
+    PROXY_SHARED_SECRET: z.string().trim().optional().default(""),
     TRACKING_SITE_KEY: z.string().trim().optional().default(""),
     TURNSTILE_ENABLED: z
       .enum(["true", "false"])
@@ -200,7 +220,56 @@ const envSchema = z
       });
     }
 
+    if (data.PROXY_SECRET_ENFORCED && data.PROXY_SHARED_SECRET.length < 32) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PROXY_SHARED_SECRET"],
+        message:
+          "PROXY_SHARED_SECRET must be at least 32 characters when PROXY_SECRET_ENFORCED is true"
+      });
+    } else if (data.PROXY_SHARED_SECRET && data.PROXY_SHARED_SECRET.length < 32) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["PROXY_SHARED_SECRET"],
+        message: "PROXY_SHARED_SECRET must be at least 32 characters when configured"
+      });
+    }
+
     if (data.NODE_ENV === "production") {
+      if (!data.COOKIE_SECURE) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["COOKIE_SECURE"],
+          message: "COOKIE_SECURE must be true in production"
+        });
+      }
+
+      const normalizedClientOrigin = normalizeOrigin(data.CLIENT_URL);
+      if (
+        !normalizedClientOrigin ||
+        !normalizedClientOrigin.startsWith("https://") ||
+        isLoopbackOrigin(normalizedClientOrigin)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["CLIENT_URL"],
+          message: "CLIENT_URL must be a non-localhost https:// origin in production"
+        });
+      }
+
+      const normalizedDemoOrigin = normalizeOrigin(data.DEMO_WEBSITE_URL);
+      if (
+        !normalizedDemoOrigin ||
+        !normalizedDemoOrigin.startsWith("https://") ||
+        isLoopbackOrigin(normalizedDemoOrigin)
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["DEMO_WEBSITE_URL"],
+          message: "DEMO_WEBSITE_URL must be a non-localhost https:// origin in production"
+        });
+      }
+
       if (!data.TURNSTILE_ENABLED) {
         ctx.addIssue({
           code: "custom",
@@ -273,7 +342,10 @@ const envSchema = z
       Object.keys(parsedHmacMap).length > 0
         ? parsedHmacMap
         : { [data.ENQUIRY_PAYLOAD_HMAC_ACTIVE_KEY_ID]: TEST_ENQUIRY_HMAC_SECRET };
-    const defaultHost = new URL(data.DEMO_WEBSITE_URL).hostname.toLowerCase();
+    const normalizedClientUrl = normalizeOrigin(data.CLIENT_URL) || data.CLIENT_URL;
+    const normalizedDemoWebsiteUrl =
+      normalizeOrigin(data.DEMO_WEBSITE_URL) || data.DEMO_WEBSITE_URL;
+    const defaultHost = new URL(normalizedDemoWebsiteUrl).hostname.toLowerCase();
     const allowedHostnames = (data.TURNSTILE_ALLOWED_HOSTNAMES || defaultHost)
       .split(",")
       .map((h) => h.trim().toLowerCase())
@@ -281,6 +353,8 @@ const envSchema = z
 
     return {
       ...data,
+      CLIENT_URL: normalizedClientUrl,
+      DEMO_WEBSITE_URL: normalizedDemoWebsiteUrl,
       TRUST_PROXY: parseTrustProxy(data.TRUST_PROXY),
       TURNSTILE_ALLOWED_HOSTNAMES_LIST: allowedHostnames,
       ENQUIRY_PAYLOAD_HMAC_KEY_MAP: hmacKeyMap,

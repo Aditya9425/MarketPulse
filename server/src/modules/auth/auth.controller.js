@@ -31,7 +31,7 @@ export const login = asyncHandler(async (req, res) => {
   });
 
   setSessionCookies(res, { accessToken, rawRefreshToken, csrfToken });
-  res.status(200).json(new ApiResponse({ user }, "Login successful"));
+  res.status(200).json(new ApiResponse({ user, csrfToken }, "Login successful"));
 });
 
 export const refresh = asyncHandler(async (req, res) => {
@@ -39,7 +39,9 @@ export const refresh = asyncHandler(async (req, res) => {
   const result = await authService.refreshSession({ rawRefreshToken, req });
 
   setSessionCookies(res, result);
-  res.status(200).json(new ApiResponse({ user: result.user }, "Session refreshed"));
+  res
+    .status(200)
+    .json(new ApiResponse({ user: result.user, csrfToken: result.csrfToken }, "Session refreshed"));
 });
 
 export const logout = asyncHandler(async (req, res) => {
@@ -116,5 +118,5 @@ export const acceptInvitation = asyncHandler(async (req, res) => {
   });
 
   setSessionCookies(res, { accessToken, rawRefreshToken, csrfToken });
-  res.status(201).json(new ApiResponse({ user }, "Account activated"));
+  res.status(201).json(new ApiResponse({ user, csrfToken }, "Account activated"));
 });

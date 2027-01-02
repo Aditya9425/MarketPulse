@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { DemoLayout } from "./components/DemoLayout.jsx";
+import { ErrorBoundary } from "./components/ErrorBoundary.jsx";
 import {
   clearDemoContext,
   exchangeDemoHandoffTicket,
@@ -210,9 +211,11 @@ export function DemoAppRoutes() {
 
 export function App() {
   return (
-    <BrowserRouter>
-      <DemoAppRoutes />
-    </BrowserRouter>
+    <ErrorBoundary>
+      <BrowserRouter>
+        <DemoAppRoutes />
+      </BrowserRouter>
+    </ErrorBoundary>
   );
 }
 

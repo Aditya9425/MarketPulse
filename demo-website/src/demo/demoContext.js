@@ -3,7 +3,7 @@ import { getApiBaseUrl } from "../services/trackingApi.js";
 export const AURELIA_DEMO_STORAGE_KEY = "aurelia_demo_context";
 export const DEMO_HANDOFF_AUDIENCE = "aurelia-erp";
 const DEMO_TICKET_HASH_REGEX = /^#demoTicket=([a-f0-9]{64})$/;
-const FALLBACK_CLIENT_URL = "http://localhost:5173";
+const DEV_FALLBACK_CLIENT_URL = import.meta.env?.DEV ? "http://localhost:5173" : null;
 
 function resolveAllowedClientOrigin({
   configuredClientUrl = import.meta.env?.VITE_CLIENT_URL,
@@ -25,7 +25,7 @@ function resolveAllowedClientOrigin({
     return null;
   }
 
-  return FALLBACK_CLIENT_URL;
+  return DEV_FALLBACK_CLIENT_URL;
 }
 
 function getSafeClientFallbackUrl(options = {}) {

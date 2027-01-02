@@ -1,18 +1,48 @@
 import axios from "axios";
 
 const SAFE_METHODS = new Set(["get", "head", "options"]);
+const GATEWAY_UNAVAILABLE_STATUSES = new Set([502, 503, 504]);
+
+export const DEFAULT_TIMEOUT_MS = 20000;
+export const COLD_START_TIMEOUT_MS = 60000;
+
+const DEFAULT_API_BASE_URL = import.meta.env.DEV ? "http://localhost:5000/api/v1" : "/api/v1";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1",
+  baseURL: import.meta.env.VITE_API_URL || DEFAULT_API_BASE_URL,
   withCredentials: true,
-  timeout: 15000,
+  timeout: DEFAULT_TIMEOUT_MS,
   headers: {
     "Content-Type": "application/json"
   }
 });
 
+let inMemoryCsrfToken = null;
 let onUnauthorizedHandler = null;
 let refreshPromise = null;
+
+/**
+ * Store the CSRF token strictly in module-scoped memory (never localStorage/sessionStorage).
+ * @param {string | null | undefined} token
+ */
+export function setCsrfToken(token) {
+  inMemoryCsrfToken = typeof token === "string" && token.trim() ? token.trim() : null;
+}
+
+/**
+ * Return the current in-memory CSRF token, if any.
+ * @returns {string | null}
+ */
+export function getCsrfToken() {
+  return inMemoryCsrfToken;
+}
+
+/**
+ * Clear the in-memory CSRF token.
+ */
+export function clearCsrfToken() {
+  inMemoryCsrfToken = null;
+}
 
 /**
  * Register a callback invoked when session refresh fails on a 401 response.
@@ -82,7 +112,18 @@ export function normalizeApiError(error) {
       return {
         status,
         code: "REQUEST_TIMEOUT",
-        message: "The request timed out. Please try again.",
+        message:
+          "The server is taking longer than expected to respond (it may be waking up). Please try again.",
+        details: [],
+        requestId: null
+      };
+    }
+
+    if (status !== null && GATEWAY_UNAVAILABLE_STATUSES.has(status)) {
+      return {
+        status,
+        code: "BACKEND_UNAVAILABLE",
+        message: "The service is temporarily unavailable or waking up. Please try again shortly.",
         details: [],
         requestId: null
       };
@@ -119,8 +160,9 @@ export function normalizeApiError(error) {
 api.interceptors.request.use((config) => {
   const method = (config.method || "get").toLowerCase();
   if (!SAFE_METHODS.has(method)) {
-    const csrfToken = readCookie("mp_csrf_token");
+    const csrfToken = inMemoryCsrfToken || readCookie("mp_csrf_token");
     if (csrfToken) {
+      inMemoryCsrfToken = csrfToken;
       config.headers = config.headers || {};
       config.headers["X-CSRF-Token"] = csrfToken;
     }
@@ -144,13 +186,23 @@ api.interceptors.response.use(
       originalRequest._retry = true;
       try {
         if (!refreshPromise) {
-          refreshPromise = api.post("/auth/refresh").finally(() => {
-            refreshPromise = null;
-          });
+          refreshPromise = api
+            .post("/auth/refresh")
+            .then((refreshResponse) => {
+              const rotatedCsrfToken = refreshResponse?.data?.data?.csrfToken;
+              if (rotatedCsrfToken) {
+                setCsrfToken(rotatedCsrfToken);
+              }
+              return refreshResponse;
+            })
+            .finally(() => {
+              refreshPromise = null;
+            });
         }
         await refreshPromise;
         return api(originalRequest);
       } catch (refreshError) {
+        clearCsrfToken();
         const normalized = normalizeApiError(refreshError);
         if (onUnauthorizedHandler) {
           onUnauthorizedHandler(normalized);

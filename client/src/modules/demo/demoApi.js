@@ -4,10 +4,9 @@ import { normalizeApiError } from "../../services/api.js";
 const SAFE_METHODS = new Set(["get", "head", "options"]);
 const DEMO_CSRF_COOKIE_NAME = "mp_demo_csrf";
 
-const API_BASE_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000/api/v1").replace(
-  /\/+$/,
-  ""
-);
+const DEFAULT_API_BASE_URL = import.meta.env.DEV ? "http://localhost:5000/api/v1" : "/api/v1";
+
+const API_BASE_URL = (import.meta.env.VITE_API_URL || DEFAULT_API_BASE_URL).replace(/\/+$/, "");
 
 /**
  * Dedicated Axios client isolated strictly to `/api/v1/demo/*`.

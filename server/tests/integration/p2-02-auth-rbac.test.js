@@ -102,6 +102,8 @@ describe("P2-02 Auth APIs, Refresh Rotation, CSRF & RBAC Integration Tests", () 
         setCookies.some((c) => c.startsWith("mp_refresh_token=") && c.includes("HttpOnly"))
       ).toBe(true);
       expect(setCookies.some((c) => c.startsWith("mp_csrf_token="))).toBe(true);
+      const jar = extractCookies(setCookies);
+      expect(res.body.data.csrfToken).toBe(jar.mp_csrf_token);
     });
 
     it("returns generic 401 for wrong password and 403 for inactive user", async () => {

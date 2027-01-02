@@ -1,12 +1,19 @@
 import { env } from "./env.js";
 import ApiError from "../utils/ApiError.js";
+import { buildAllowedOriginsSet, normalizeOrigin } from "../utils/origin.js";
 
-const allowedOrigins = new Set([env.CLIENT_URL, env.DEMO_WEBSITE_URL]);
+const allowedOrigins = buildAllowedOriginsSet([env.CLIENT_URL, env.DEMO_WEBSITE_URL]);
 
 export const corsOptions = {
   origin(origin, callback) {
     // Allow non-browser clients (curl, health checks, Supertest) with no Origin header
-    if (!origin || allowedOrigins.has(origin)) {
+    if (!origin) {
+      callback(null, true);
+      return;
+    }
+
+    const normalizedOrigin = normalizeOrigin(origin);
+    if (normalizedOrigin && normalizedOrigin === origin && allowedOrigins.has(normalizedOrigin)) {
       callback(null, true);
       return;
     }

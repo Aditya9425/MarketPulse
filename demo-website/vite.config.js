@@ -2,8 +2,8 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 
-export default defineConfig({
-  envDir: "..",
+export default defineConfig(({ command }) => ({
+  envDir: command === "serve" ? ".." : undefined,
   plugins: [react(), tailwindcss()],
   resolve: {
     dedupe: ["react", "react-dom"]
@@ -16,4 +16,4 @@ export default defineConfig({
     globals: true,
     setupFiles: "./tests/setup.js"
   }
-});
+}));

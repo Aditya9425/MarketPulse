@@ -82,6 +82,41 @@ describe("Demo API Client & Isolation", () => {
     expect(window.sessionStorage.length).toBe(0);
   });
 
+  it("rehydrates demo CSRF token from GET /demo/me response and attaches it to subsequent demo mutations", async () => {
+    const token = "f".repeat(64);
+    const getSpy = vi.spyOn(demoApi, "get").mockResolvedValueOnce({
+      data: {
+        data: {
+          user: { id: "demo_ds_1", principalType: "demo", firstName: "Demo" },
+          demo: { sessionId: "ds_1", expiresAt: "2026-12-30T01:00:00Z" },
+          demoCsrfToken: token
+        }
+      }
+    });
+
+    await demoService.getCurrentDemoSession();
+    expect(getSpy).toHaveBeenCalledWith(
+      "/me",
+      expect.objectContaining({ timeout: expect.any(Number) })
+    );
+    expect(getDemoCsrfToken()).toBe(token);
+    expect(window.localStorage.length).toBe(0);
+    expect(window.sessionStorage.length).toBe(0);
+
+    const reqHandler = demoApi.interceptors.request.handlers[0].fulfilled;
+    const mutationConfig = reqHandler({ method: "post", headers: {} });
+    expect(mutationConfig.headers["X-CSRF-Token"]).toBe(token);
+  });
+
+  it("uses extended cold-start timeout for GET /demo/status", async () => {
+    const getSpy = vi.spyOn(demoApi, "get").mockResolvedValueOnce({
+      data: { data: { enabled: true, available: true, sessionTtlMinutes: 60 } }
+    });
+
+    await demoService.getDemoStatus();
+    expect(getSpy).toHaveBeenCalledWith("/status", expect.objectContaining({ timeout: 60000 }));
+  });
+
   it("clears CSRF token and notifies expiry handler on 401 from /data/* routes without retrying", async () => {
     const onExpired = vi.fn();
     setDemoSessionExpiredHandler(onExpired);

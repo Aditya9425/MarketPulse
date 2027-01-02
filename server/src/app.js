@@ -5,6 +5,7 @@ import cookieParser from "cookie-parser";
 import { env } from "./config/env.js";
 import { corsOptions } from "./config/cors.js";
 import { requestLogger } from "./middleware/requestLogger.js";
+import { verifyProxySecret } from "./middleware/proxyAuth.js";
 import { apiRateLimiter } from "./middleware/rateLimiter.js";
 import { notFound } from "./middleware/notFound.js";
 import { errorHandler } from "./middleware/errorHandler.js";
@@ -38,9 +39,9 @@ export function createApp() {
   app.use(requestLogger);
 
   app.get("/health", checkLiveness);
-
-  app.use("/api/v1", apiRateLimiter);
   app.use("/api/v1/health", healthRoutes);
+
+  app.use("/api/v1", verifyProxySecret, apiRateLimiter);
   app.use("/api/v1/auth", authRoutes);
   app.use("/api/v1/demo", demoRoutes);
   app.use("/api/v1/users", userRoutes);

@@ -66,6 +66,8 @@ describe("P2-01 Authentication & RBAC Foundation", () => {
       MONGODB_URI: "mongodb+srv://user:pass@cluster.mongodb.net/marketpulse",
       JWT_ACCESS_SECRET: "a".repeat(32),
       JWT_REFRESH_SECRET: "b".repeat(32),
+      CLIENT_URL: "https://app.example.com",
+      DEMO_WEBSITE_URL: "https://aurelia.example.com",
       COOKIE_SECURE: "true",
       COOKIE_SAME_SITE: "strict",
       TRUST_PROXY: "1",

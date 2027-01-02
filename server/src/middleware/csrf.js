@@ -2,9 +2,10 @@ import crypto from "node:crypto";
 import { CSRF_COOKIE_NAME } from "../config/cookies.js";
 import { env } from "../config/env.js";
 import ApiError from "../utils/ApiError.js";
+import { buildAllowedOriginsSet, normalizeOrigin } from "../utils/origin.js";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-const ALLOWED_ORIGINS = new Set([env.CLIENT_URL, env.DEMO_WEBSITE_URL]);
+const ALLOWED_ORIGINS = buildAllowedOriginsSet([env.CLIENT_URL, env.DEMO_WEBSITE_URL]);
 
 function constantTimeEquals(a, b) {
   if (typeof a !== "string" || typeof b !== "string") {
@@ -29,18 +30,23 @@ export function validateOrigin(req, _res, next) {
   }
 
   const origin = req.get("origin");
-  if (origin) {
-    if (!ALLOWED_ORIGINS.has(origin)) {
+  if (origin !== undefined) {
+    const normalizedOrigin = normalizeOrigin(origin);
+    if (
+      !normalizedOrigin ||
+      normalizedOrigin !== origin ||
+      !ALLOWED_ORIGINS.has(normalizedOrigin)
+    ) {
       return next(new ApiError(403, "CSRF_ORIGIN_DENIED", "Cross-origin request denied"));
     }
     return next();
   }
 
   const referer = req.get("referer");
-  if (referer) {
+  if (referer !== undefined && referer.trim()) {
     try {
-      const refererOrigin = new URL(referer).origin;
-      if (!ALLOWED_ORIGINS.has(refererOrigin)) {
+      const refererOrigin = normalizeOrigin(new URL(referer).origin);
+      if (!refererOrigin || !ALLOWED_ORIGINS.has(refererOrigin)) {
         return next(new ApiError(403, "CSRF_ORIGIN_DENIED", "Cross-origin referer denied"));
       }
     } catch {

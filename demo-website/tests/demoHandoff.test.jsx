@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DemoAppRoutes } from "../src/App.jsx";
+import { DemoLayout } from "../src/components/DemoLayout.jsx";
 import { AURELIA_DEMO_STORAGE_KEY, sanitizeReturnUrl } from "../src/demo/demoContext.js";
 import { shutdownAndClearQueue } from "../src/tracking/eventQueue.js";
 
@@ -265,5 +266,27 @@ describe("D-06 Aurelia ERP Demo Handoff & Isolation", () => {
         isProd: true
       })
     ).toBe("https://app.marketpulse.com/demo/dashboard");
+  });
+
+  it("sanitizes unsafe demoReturnUrl prop inside DemoLayout before rendering link href", () => {
+    render(
+      <MemoryRouter>
+        <DemoLayout
+          demoMode
+          demoContext={{ expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString() }}
+          demoReturnUrl="https://evil.example.com/phish"
+        />
+      </MemoryRouter>
+    );
+
+    const link = screen.getByRole("link", { name: /return to marketpulse/i });
+    expect(link).toHaveAttribute("href", "http://localhost:5173/demo");
+
+    expect(
+      sanitizeReturnUrl("javascript:alert(1)", {
+        configuredClientUrl: "https://app.marketpulse.com",
+        isProd: true
+      })
+    ).toBe("https://app.marketpulse.com/demo");
   });
 });

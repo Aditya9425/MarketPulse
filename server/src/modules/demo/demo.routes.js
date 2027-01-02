@@ -1,6 +1,7 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { env } from "../../config/env.js";
+import { getTrustedClientIp } from "../../middleware/proxyAuth.js";
 import { validate } from "../../middleware/validate.js";
 import * as demoController from "./demo.controller.js";
 import demoDataRoutes from "./demoData.routes.js";
@@ -57,6 +58,7 @@ export function createDemoRateLimiter({ windowMs, limit, skip = () => env.NODE_E
     limit,
     standardHeaders: "draft-8",
     legacyHeaders: false,
+    keyGenerator: (req) => getTrustedClientIp(req) || "unknown",
     skip,
     handler: demoRateLimitHandler
   });
